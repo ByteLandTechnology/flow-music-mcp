@@ -230,8 +230,17 @@ pub(crate) async fn spaces(client: &MusicClient, req: SpacesParams) -> Result<Va
         }
         "delete" => {
             let id = required(&req.id, "id")?;
-            client.api("DELETE", &format!("/space/{id}"), None).await?;
-            Ok(json!({ "deleted": id }))
+            // The DELETE path takes the Space ID, not the version ID, so read it first.
+            let res = client.get(&format!("/space/{id}")).await?;
+            let space = res.get("data").unwrap_or(&res);
+            let space_id = space
+                .get("id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow::anyhow!("Space {} has no Space ID: {}", id, space))?;
+            client
+                .api("DELETE", &format!("/space/{space_id}"), None)
+                .await?;
+            Ok(json!({ "deleted": id, "space_id": space_id }))
         }
         other => anyhow::bail!("Unknown spaces action: {}", other),
     }
