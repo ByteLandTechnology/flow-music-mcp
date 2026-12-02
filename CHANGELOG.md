@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.1](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.2.0...v1.2.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **build:** update url to 2.5.9 for RUSTSEC-2026-0592 ([fc3d566](https://github.com/ByteLandTechnology/flow-music-mcp/commit/fc3d5660c83f206cdb59744913921c80e6456870))
+* **flow:** delete spaces with the space id ([0c4f2ce](https://github.com/ByteLandTechnology/flow-music-mcp/commit/0c4f2ce44db3d4ae1ac1d291fabc59cc623e8d51))
+
 ## [1.2.0](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.1.0...v1.2.0) (2026-11-17)
 
 
