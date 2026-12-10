@@ -165,7 +165,20 @@ const CLIP_FIELDS: &[Field] = &[
         pointer: "/created_at",
         kind: Kind::Text,
     },
+    Field {
+        pointer: "/duration/status",
+        kind: Kind::Text,
+    },
 ];
+
+/// Value of `/duration/status` in a clip record when the audio is complete.
+const CLIP_COMPLETED: &str = "completed";
+
+/// Fields that a clip record must have when its audio is complete. Jobs wait for them.
+const COMPLETED_CLIP_FIELDS: &[Field] = &[Field {
+    pointer: "/audio_url",
+    kind: Kind::Text,
+}];
 
 /// Fields of the session list response.
 const SESSION_LIST_FIELDS: &[Field] = &[Field {
@@ -434,6 +447,17 @@ pub(crate) async fn check_fields(engine: &Arc<ChromeEngine>) -> Value {
                     .cloned()
                     .unwrap_or(Value::Null);
                 report.compare("POST /clips: /clips/<id>", &record, CLIP_FIELDS);
+                match text_at(Some(&record), "/duration/status").as_deref() {
+                    Some(CLIP_COMPLETED) => report.compare(
+                        "POST /clips: completed /clips/<id>",
+                        &record,
+                        COMPLETED_CLIP_FIELDS,
+                    ),
+                    Some(status) => report
+                        .skipped
+                        .push(format!("audio URL (the newest song has status '{status}')")),
+                    None => {}
+                }
             }
             Err(e) => report.failures.push(format!("POST /clips: {e:#}")),
         }
