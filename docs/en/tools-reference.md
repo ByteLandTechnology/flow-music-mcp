@@ -18,11 +18,27 @@ flow-music-mcp [OPTIONS] <COMMAND>
 | `login [--timeout <SECS>] [--force] [--json]` | Open a visible Chrome window for Google Sign-In and wait until sign-in completes. `--timeout` sets the maximum wait in seconds (default `180`, range `15` to `3600`). `--force` deletes the saved Chrome profile first. |
 | `status [--json]` | Show the sign-in status. If a saved profile exists, this subcommand starts headless Chrome. |
 | `logout [--json]` | Delete `<home>/chrome-profile`. |
-| `doctor [--json]` | Check the Chrome binary, `<home>` and file permissions, the instance lock, and the sign-in status. |
+| `doctor [--json]` | Check the Chrome binary, `<home>` and file permissions, the instance lock, the sign-in status, and the internal API routes and response fields of the live Google Flow Music front end. |
 
 `login`, `status`, and `logout` use the same actions as `music_login`. They write one `key: value` line for each result field. With `--json`, they write the `music_login` result object. `doctor` writes one line for each check with the status `ok`, `warn`, `fail`, or `skip`.
 
-The exit status is `0` when the subcommand runs to completion. This is also true when you are not signed in or when a `doctor` check fails. The exit status is `1` when an error occurs, for example a sign-in timeout or a Chrome profile that another running `flow-music-mcp` uses. The exit status is `2` when a flag value is not valid.
+The exit status is `0` when the subcommand runs to completion and no `doctor` check reports `fail`. A `warn` or `skip` result (for example when you are not signed in) still exits with status `0`. The exit status is `1` when a `doctor` check reports `fail` or when an error occurs, for example a sign-in timeout or a Chrome profile that another running `flow-music-mcp` uses. The exit status is `2` when a flag value is not valid.
+
+### Check for front-end drift
+
+Google Flow Music has no public API. The tools call the internal API of the web application, and a front-end update can rename a route or change a response. Three checks find such a change. None of them starts a job or spends credits.
+
+| Check | Command | Sign-in | What it checks |
+| :--- | :--- | :--- | :--- |
+| Route list | `cargo xtask api-routes` | Not necessary, offline | `API_ROUTES` in `src/contract.rs` is equal to the API routes that `src/` and `ts/` call. `cargo xtask check` and `cargo xtask ci` include this check. |
+| `api-routes` | `flow-music-mcp doctor` | Not necessary | The page sends one GET request without credentials to each route in `API_ROUTES`. The check fails when a route answers with the same HTTP status as a route that does not exist. |
+| `api-fields` | `flow-music-mcp doctor` | Necessary | The page reads the account, the credits, the plan, the first page of each list, one song, and one session. The check fails when a request fails or when a response field that the code reads is missing or has a different type. |
+
+Stop your MCP client before you run `doctor`, because two `flow-music-mcp` processes cannot use one data directory. Each failed check names the route or the field. To repair a failure, find the new route or field in the network panel of the browser developer tools on `https://www.flowmusic.app`, change the code and `src/contract.rs`, and run the checks again.
+
+The `Flow Music Contracts` workflow runs the route list check and `doctor` without sign-in every 6 hours. It writes the result table to the run summary. When a scheduled run fails, it opens or updates the issue `Google Flow Music front-end drift`. It closes the issue when a later run passes.
+
+The checks do not cover the request bodies of calls that spend credits, the Producer tool names, or the job stream events. A change there shows only when a real job fails.
 
 ### HTTP transport
 

@@ -18,11 +18,27 @@ flow-music-mcp [OPTIONS] <COMMAND>
 | `login [--timeout <SECS>] [--force] [--json]` | 打开可见的 Chrome 窗口进行 Google 登录，并等待登录完成。`--timeout` 设置最长等待秒数（默认 `180`，范围 `15` 到 `3600`）。`--force` 会先删除已保存的 Chrome 配置文件。 |
 | `status [--json]` | 显示登录状态。若存在已保存的配置文件，此子命令会启动无头 Chrome。 |
 | `logout [--json]` | 删除 `<home>/chrome-profile`。 |
-| `doctor [--json]` | 检查 Chrome 二进制文件、`<home>` 与文件权限、单实例锁以及登录状态。 |
+| `doctor [--json]` | 检查 Chrome 二进制文件、`<home>` 与文件权限、单实例锁、登录状态，以及线上 Google Flow Music 前端的内部 API 路由与响应字段。 |
 
 `login`、`status` 和 `logout` 使用与 `music_login` 相同的操作，并为每个结果字段输出一行 `key: value`。加上 `--json` 时，输出 `music_login` 的结果对象。`doctor` 为每项检查输出一行，状态为 `ok`、`warn`、`fail` 或 `skip`。
 
-子命令正常执行完毕时退出状态码为 `0`，即使尚未登录或 `doctor` 有检查未通过也是如此。发生错误时（例如登录超时，或 Chrome 配置文件正被另一个运行中的 `flow-music-mcp` 使用）退出状态码为 `1`。参数值无效时退出状态码为 `2`。
+子命令正常执行完毕且没有 `doctor` 检查报告 `fail` 时，退出状态码为 `0`。`warn` 或 `skip` 结果（例如尚未登录）仍以 `0` 退出。有 `doctor` 检查报告 `fail` 或发生错误时（例如登录超时，或 Chrome 配置文件正被另一个运行中的 `flow-music-mcp` 使用）退出状态码为 `1`。参数值无效时退出状态码为 `2`。
+
+### 检查前端漂移
+
+Google Flow Music 没有公开 API。各工具调用的是 Web 应用的内部 API，前端更新可能重命名路由或改变响应。下面三项检查用于发现此类变化，它们都不会启动任务，也不会消耗积分。
+
+| 检查 | 命令 | 登录 | 检查内容 |
+| :--- | :--- | :--- | :--- |
+| 路由清单 | `cargo xtask api-routes` | 不需要，离线 | `src/contract.rs` 中的 `API_ROUTES` 与 `src/` 和 `ts/` 实际调用的 API 路由一致。`cargo xtask check` 与 `cargo xtask ci` 包含此项检查。 |
+| `api-routes` | `flow-music-mcp doctor` | 不需要 | 页面向 `API_ROUTES` 中的每条路由发送一个不带凭据的 GET 请求。若某条路由返回的 HTTP 状态码与不存在的路由相同，则检查失败。 |
+| `api-fields` | `flow-music-mcp doctor` | 需要 | 页面读取账户、积分、套餐、各列表的第一页、一首歌曲和一个会话。若请求失败，或代码读取的响应字段缺失或类型不同，则检查失败。 |
+
+运行 `doctor` 前请先停止 MCP 客户端，因为两个 `flow-music-mcp` 进程不能同时使用同一个数据目录。每项失败的检查都会指出具体的路由或字段。修复时，请在 `https://www.flowmusic.app` 上用浏览器开发者工具的网络面板找到新的路由或字段，修改代码和 `src/contract.rs`，然后重新运行检查。
+
+`Flow Music Contracts` 工作流每 6 小时在未登录状态下运行路由清单检查和 `doctor`，并把结果表写入运行摘要。定时运行失败时，它会创建或更新议题 `Google Flow Music front-end drift`；之后的运行通过时，它会关闭该议题。
+
+这些检查不覆盖消耗积分的调用的请求体、Producer 工具名称以及任务流事件。这些部分的变化只有在真实任务失败时才会显现。
 
 ### HTTP 传输
 

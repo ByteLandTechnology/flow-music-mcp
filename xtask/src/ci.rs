@@ -10,12 +10,13 @@ use crate::examples::check_doc_examples;
 use crate::forbidden::check_forbidden_code;
 use crate::headers::check_license_headers;
 use crate::lines::check_line_limits;
+use crate::routes::check_api_routes;
 use crate::workspace::collect_files;
 
 /// Target triple for the optional local Windows Clippy pass.
 const WINDOWS_TARGET: &str = "x86_64-pc-windows-msvc";
 
-/// Runs license header, code line limit, doc example, and forbidden code checks.
+/// Runs license header, code line limit, doc example, forbidden code, and API route checks.
 pub(crate) fn run_all_checks(root: &Path) -> Result<(), String> {
     let files = collect_files(root)?;
     let mut errors = Vec::new();
@@ -23,6 +24,7 @@ pub(crate) fn run_all_checks(root: &Path) -> Result<(), String> {
     errors.extend(check_line_limits(root, &files));
     errors.extend(check_doc_examples(root, &files));
     errors.extend(check_forbidden_code(root, &files));
+    errors.extend(check_api_routes(root, &files));
 
     if errors.is_empty() {
         return Ok(());
@@ -51,6 +53,12 @@ pub(crate) fn run_forbidden_code(root: &Path) -> Result<(), String> {
     let mut errors = check_doc_examples(root, &files);
     errors.extend(check_forbidden_code(root, &files));
     report_errors(errors)
+}
+
+/// Runs the API route contract check only.
+pub(crate) fn run_api_routes(root: &Path) -> Result<(), String> {
+    let files = collect_files(root)?;
+    report_errors(check_api_routes(root, &files))
 }
 
 /// Executes the full CI gate and prints `CI: OK` on success.

@@ -38,6 +38,13 @@ The command `cargo xtask ci` checks most of these rules.
 - Use `src/main.rs` as the single binary entry point. Do not add `src/lib.rs`.
 - Keep multilingual user guides in `docs/en/`, `docs/zh-CN/`, and `docs/ja/`, and keep localized SVG diagrams in `docs/assets/`.
 
+## Front-end contract
+
+- Keep `API_ROUTES` in `src/contract.rs` equal to the internal API routes that `src/` and `ts/` call. `cargo xtask api-routes` checks this rule.
+- When a tool starts to read a response field of a read-only request, add the field to the probes in `src/contract.rs`.
+- Keep the `doctor` contract checks read-only. Do not add a probe that starts a job, changes a record, or spends credits.
+- When the `Flow Music Contracts` workflow fails, follow "Check for front-end drift" in `docs/en/tools-reference.md`.
+
 ## Disk use and cleanup
 
 - Check free disk space and the sizes of build, cache, and temporary directories before a full build or CI run. Keep at least 20 GiB free for these operations.
@@ -118,7 +125,7 @@ In `npm/cli/bin/flow-music-mcp.js`, place these two lines immediately below `#!/
 Run `cargo xtask ci`. It runs these checks in order:
 
 - `cargo fmt --all -- --check`
-- `cargo xtask check`: license headers, line endings, code line limit, forbidden code checks, and TypeScript type checks
+- `cargo xtask check`: license headers, line endings, code line limit, forbidden code checks, TypeScript type checks, and the API route list check
 - `cargo clippy --locked --workspace --all-targets -- -D warnings`
 - `cargo xwin clippy --target x86_64-pc-windows-msvc`: only when `cargo-xwin` and the Windows standard library are installed
 - `cargo doc --locked --workspace --no-deps --document-private-items`
