@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.2.1...v1.3.0) (2026-12-10)
+
+
+### Features
+
+* add drift checks for the front-end contract ([#8](https://github.com/ByteLandTechnology/flow-music-mcp/issues/8)) ([cf6e306](https://github.com/ByteLandTechnology/flow-music-mcp/commit/cf6e306df84693d71095cb5416630dcb9a7f7385))
+* **flow:** check the clip fields that jobs wait for ([#10](https://github.com/ByteLandTechnology/flow-music-mcp/issues/10)) ([20d5545](https://github.com/ByteLandTechnology/flow-music-mcp/commit/20d5545c0678546320f301f4da2712ea32fec2a2))
+
+
+### Bug Fixes
+
+* **build:** update serde_json to 1.0.157 for RUSTSEC-2026-0649 ([683d899](https://github.com/ByteLandTechnology/flow-music-mcp/commit/683d8997dc3277ef663ff034a45e40d51168782c))
+
 ## [1.2.1](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.2.0...v1.2.1) (2026-12-02)
 
 
