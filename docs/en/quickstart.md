@@ -58,7 +58,7 @@ Call `music_login` with `{"action": "login"}`. A visible Chrome window opens at 
 
 Then call `music_status` with `{"probe": true}`. The result shows `signed_in: true`, your plan, and your credits.
 
-You can also sign in from a terminal with `flow-music-mcp login --home /path/to/.flow-music-mcp`. Stop your MCP client first, because two `flow-music-mcp` processes cannot use one Chrome profile at the same time. Run `flow-music-mcp doctor` to check the Chrome binary, the data directory, and the sign-in status.
+You can also sign in from a terminal with `flow-music-mcp login --home /path/to/.flow-music-mcp`. Stop your MCP client first, because two `flow-music-mcp` processes cannot use one Chrome profile at the same time. Run `flow-music-mcp doctor` to check the Chrome binary, the data directory, the sign-in status, and the internal API routes and response fields of the live site.
 
 ## 4. Make a song
 

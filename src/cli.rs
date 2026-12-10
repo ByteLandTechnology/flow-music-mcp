@@ -15,6 +15,7 @@ use std::time::Duration;
 use crate::auth::{self, LoginParams};
 use crate::chrome;
 use crate::config::{self, Settings};
+use crate::contract;
 use crate::engine::ChromeEngine;
 use crate::http::{HttpOptions, serve_http};
 use crate::instance;
@@ -24,6 +25,9 @@ use crate::service::MusicService;
 
 /// Largest pause bound in seconds that `--pause` accepts.
 const MAX_PAUSE_SECS: f64 = 86_400.0;
+
+/// Names of the `doctor` checks that need a headless Chrome session, in report order.
+const LIVE_CHECKS: &[&str] = &["sign-in", "api-routes", "api-fields"];
 
 /// Time limit for `<chrome> --version` during `doctor`.
 const CHROME_VERSION_TIMEOUT: Duration = Duration::from_secs(10);
@@ -234,7 +238,7 @@ fn print_result(result: &Value, as_json: bool) -> Result<()> {
 }
 
 /// Returns one `doctor` check result.
-fn check(name: &str, status: &str, detail: impl Into<String>) -> Value {
+pub(crate) fn check(name: &str, status: &str, detail: impl Into<String>) -> Value {
     json!({ "name": name, "status": status, "detail": detail.into() })
 }
 
@@ -379,50 +383,91 @@ fn check_instance_lock() -> (Value, bool) {
     }
 }
 
-/// Checks the Google Flow Music sign-in status in headless Chrome when this process holds the `<home>` lock.
-async fn check_sign_in(locked: bool) -> Value {
+/// Returns one `skip` result for each live check, with `detail` as the reason.
+fn skipped_live_checks(detail: &str) -> Vec<Value> {
+    LIVE_CHECKS
+        .iter()
+        .map(|name| check(name, "skip", detail))
+        .collect()
+}
+
+/// Checks the sign-in status and the front-end contract in one headless Chrome session.
+///
+/// The `api-routes` check needs no sign-in. The `api-fields` check runs only with a session.
+async fn check_live(locked: bool) -> Vec<Value> {
     if !locked {
-        return check(
-            "sign-in",
-            "skip",
-            "Another flow-music-mcp uses the data directory; use the music_login tool there",
+        return skipped_live_checks(
+            "Another flow-music-mcp uses the data directory; stop it, or use the music_status tool there",
         );
     }
-    match run_login_action(login_params("status")).await {
-        Err(e) => check("sign-in", "fail", format!("{e:#}")),
-        Ok(res) if res.get("signedIn").and_then(Value::as_bool) == Some(true) => {
-            let url = res.get("url").map(plain_value).unwrap_or_default();
-            check("sign-in", "ok", format!("Signed in ({url})"))
+    let engine = ChromeEngine::new();
+    let result = run_with_engine(&engine, async {
+        let (sign_in, signed_in) = match auth::handle_login(&engine, login_params("status")).await {
+            Err(e) => (check("sign-in", "fail", format!("{e:#}")), false),
+            Ok(res) if res.get("signedIn").and_then(Value::as_bool) == Some(true) => {
+                let url = res.get("url").map(plain_value).unwrap_or_default();
+                (check("sign-in", "ok", format!("Signed in ({url})")), true)
+            }
+            Ok(_) => (
+                check(
+                    "sign-in",
+                    "warn",
+                    "Not signed in; run `flow-music-mcp login`",
+                ),
+                false,
+            ),
+        };
+        let routes = contract::check_routes(&engine).await;
+        let fields = if signed_in {
+            contract::check_fields(&engine).await
+        } else {
+            check(
+                "api-fields",
+                "skip",
+                "Not signed in; the response field check needs a session",
+            )
+        };
+        Ok(vec![sign_in, routes, fields])
+    })
+    .await;
+    match result {
+        Ok(checks) => checks,
+        Err(e) => {
+            let msg = format!("{e:#}");
+            LIVE_CHECKS
+                .iter()
+                .map(|name| check(name, "fail", msg.clone()))
+                .collect()
         }
-        Ok(_) => check(
-            "sign-in",
-            "warn",
-            "Not signed in; run `flow-music-mcp login`",
-        ),
     }
 }
 
-/// Runs all `doctor` checks and writes the report.
+/// Runs all `doctor` checks, writes the report, and returns an error when a check fails.
 async fn run_doctor(as_json: bool) -> Result<()> {
     let mut checks = vec![check_chrome().await];
     checks.extend(check_home());
     let (lock_check, locked) = check_instance_lock();
     checks.push(lock_check);
-    checks.push(check_sign_in(locked).await);
+    checks.extend(check_live(locked).await);
 
+    let failed = checks
+        .iter()
+        .filter(|c| c.get("status").and_then(Value::as_str) == Some("fail"))
+        .count();
     if as_json {
         println!(
             "{}",
             serde_json::to_string_pretty(&json!({ "checks": checks }))?
         );
-        return Ok(());
+    } else {
+        for c in &checks {
+            let status = c.get("status").map(plain_value).unwrap_or_default();
+            let name = c.get("name").map(plain_value).unwrap_or_default();
+            let detail = c.get("detail").map(plain_value).unwrap_or_default();
+            println!("[{status:<4}] {name}: {detail}");
+        }
     }
-    for c in &checks {
-        let status = c.get("status").map(plain_value).unwrap_or_default();
-        let name = c.get("name").map(plain_value).unwrap_or_default();
-        let detail = c.get("detail").map(plain_value).unwrap_or_default();
-        println!("[{status:<4}] {name}: {detail}");
-    }
+    anyhow::ensure!(failed == 0, "{failed} doctor check(s) failed");
     Ok(())
 }
 

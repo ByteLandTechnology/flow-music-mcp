@@ -12,6 +12,7 @@ mod lexer;
 mod licenses;
 mod lines;
 mod npm;
+mod routes;
 mod workspace;
 
 use std::process::ExitCode;
@@ -41,6 +42,7 @@ fn main() -> ExitCode {
         "license-headers" => ci::run_license_headers(&root),
         "line-limit" => ci::run_line_limit(&root),
         "forbidden-code" => ci::run_forbidden_code(&root),
+        "api-routes" => ci::run_api_routes(&root),
         "collect-licenses" => licenses::run_collect_licenses(&root),
         "npm-pack" => npm::run_npm_pack(&root, sub_args),
         other => Err(format!("Unknown xtask command: {other}")),
@@ -58,6 +60,6 @@ fn main() -> ExitCode {
 /// Prints available `xtask` subcommands to standard output.
 fn print_help() {
     println!(
-        "flow-music-mcp xtask\n\nCommands:\n  ci                              Run fmt, repository checks, clippy, doc, build, and cargo deny\n  check                           Run license-headers, line-limit, doc examples, and forbidden-code checks\n  license-headers                 Verify SPDX headers, shebang launcher headers, and LF endings\n  line-limit                      Verify <= 800 code lines per .rs and .ts file\n  forbidden-code                  Verify zero-tests, layout, manifest, version sync, and TypeScript rules\n  collect-licenses                Collect license notices for locked Rust crate dependencies\n  npm-pack --dist <D> --out <O>   Build @flow-music-mcp/cli and six platform packages from release binaries"
+        "flow-music-mcp xtask\n\nCommands:\n  ci                              Run fmt, repository checks, clippy, doc, build, and cargo deny\n  check                           Run license-headers, line-limit, doc examples, forbidden-code, and api-routes checks\n  license-headers                 Verify SPDX headers, shebang launcher headers, and LF endings\n  line-limit                      Verify <= 800 code lines per .rs and .ts file\n  forbidden-code                  Verify zero-tests, layout, manifest, version sync, and TypeScript rules\n  api-routes                      Verify that API_ROUTES in src/contract.rs equals the API routes in the code\n  collect-licenses                Collect license notices for locked Rust crate dependencies\n  npm-pack --dist <D> --out <O>   Build @flow-music-mcp/cli and six platform packages from release binaries"
     );
 }

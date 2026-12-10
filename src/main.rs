@@ -11,6 +11,7 @@ mod cli;
 mod client;
 mod collections;
 mod config;
+mod contract;
 mod db;
 mod download;
 mod edits;

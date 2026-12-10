@@ -58,7 +58,7 @@ HTTP オプションとセキュリティ規則は[ツールリファレンス](
 
 次に、`{"probe": true}` を指定して `music_status` を呼び出します。結果には `signed_in: true`、プラン、クレジットが表示されます。
 
-ターミナルから `flow-music-mcp login --home /path/to/.flow-music-mcp` を実行してログインすることもできます。2 つの `flow-music-mcp` プロセスは同じ Chrome プロファイルを同時に使用できないため、先に MCP クライアントを停止してください。`flow-music-mcp doctor` を実行すると、Chrome バイナリ、データディレクトリ、ログイン状態を確認できます。
+ターミナルから `flow-music-mcp login --home /path/to/.flow-music-mcp` を実行してログインすることもできます。2 つの `flow-music-mcp` プロセスは同じ Chrome プロファイルを同時に使用できないため、先に MCP クライアントを停止してください。`flow-music-mcp doctor` を実行すると、Chrome バイナリ、データディレクトリ、ログイン状態、および稼働中のサイトの内部 API ルートとレスポンスフィールドを確認できます。
 
 ## 4. 曲の作成
 

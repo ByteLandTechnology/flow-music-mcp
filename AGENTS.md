@@ -41,6 +41,10 @@ The command `cargo xtask ci` checks most of these rules.
 ## Google Flow Music front-end compatibility
 
 - When a `flowmusic.app` front-end update breaks a tool, or before you support a new front end, follow `.claude/skills/flow-music-frontend-compat/SKILL.md` to check the runtime, the session cookie, the API paths and response shapes, and to fix and release.
+- Keep `API_ROUTES` in `src/contract.rs` equal to the internal API routes that `src/` and `ts/` call. `cargo xtask api-routes` checks this rule.
+- When a tool starts to read a response field of a read-only request, add the field to the probes in `src/contract.rs`.
+- Keep the `doctor` contract checks read-only. Do not add a probe that starts a job, changes a record, or spends credits.
+- When the `Flow Music Contracts` workflow fails, read "Check for front-end drift" in `docs/en/tools-reference.md`, and then follow the skill.
 
 ## Disk use and cleanup
 
@@ -122,7 +126,7 @@ In `npm/cli/bin/flow-music-mcp.js`, place these two lines immediately below `#!/
 Run `cargo xtask ci`. It runs these checks in order:
 
 - `cargo fmt --all -- --check`
-- `cargo xtask check`: license headers, line endings, code line limit, forbidden code checks, and TypeScript type checks
+- `cargo xtask check`: license headers, line endings, code line limit, forbidden code checks, TypeScript type checks, and the API route list check
 - `cargo clippy --locked --workspace --all-targets -- -D warnings`
 - `cargo xwin clippy --target x86_64-pc-windows-msvc`: only when `cargo-xwin` and the Windows standard library are installed
 - `cargo doc --locked --workspace --no-deps --document-private-items`

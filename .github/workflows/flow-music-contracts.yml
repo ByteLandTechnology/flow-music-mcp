@@ -1,0 +1,144 @@
+# Live check of the Google Flow Music front-end contract.
+#
+# Runs `flow-music-mcp doctor` without sign-in. The `api-routes` check sends one GET
+# request without credentials to each internal API route. It starts no job and
+# spends no credits. A scheduled failure opens or updates one drift issue.
+
+name: Flow Music Contracts
+
+on:
+  schedule:
+    - cron: '43 */6 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/contract.rs'
+      - 'src/cli.rs'
+      - 'ts/**'
+      - '.github/workflows/flow-music-contracts.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flow-music-contracts-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DRIFT_ISSUE_TITLE: Google Flow Music front-end drift
+
+jobs:
+  live-doctor:
+    name: Verify live Google Flow Music API routes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install Node.js build dependencies
+        run: npm ci
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: flow-music-contracts-linux-x86_64
+
+      - name: Verify Google Chrome
+        run: |
+          if ! command -v google-chrome >/dev/null 2>&1 && ! command -v google-chrome-stable >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends wget gnupg ca-certificates
+            wget -qO- https://dl.google.com/linux/linux_signing_key.pub | sudo gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg
+            echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" | sudo tee /etc/apt/sources.list.d/google-chrome.list >/dev/null
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends google-chrome-stable
+          fi
+          google-chrome --version || google-chrome-stable --version
+
+      - name: Check the route list against the code
+        run: cargo xtask api-routes
+
+      - name: Build flow-music-mcp
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo build --locked --bin flow-music-mcp
+
+      - name: Probe live Google Flow Music API routes
+        id: doctor
+        run: |
+          HOME_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/flow-music-mcp-doctor.XXXXXX")"
+          REPORT="${RUNNER_TEMP:-/tmp}/doctor.json"
+          trap 'rm -rf "$HOME_DIR"' EXIT
+          status=0
+          ./target/debug/flow-music-mcp --home "$HOME_DIR" doctor --json > "$REPORT" || status=$?
+          cat "$REPORT"
+          {
+            echo "### flow-music-mcp doctor"
+            echo
+            echo "| Check | Status | Detail |"
+            echo "| --- | --- | --- |"
+            jq -r '.checks[] | "| \(.name) | \(.status) | \(.detail | gsub("\\|"; "\\|") | gsub("\n"; " ")) |"' "$REPORT"
+          } >> "$GITHUB_STEP_SUMMARY" || true
+          exit "$status"
+
+      - name: Open or update the drift issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          REPORT="${RUNNER_TEMP:-/tmp}/doctor.json"
+          BODY="${RUNNER_TEMP:-/tmp}/drift-issue.md"
+          {
+            echo "The scheduled \`Flow Music Contracts\` run found a difference between the code and the live Google Flow Music front end."
+            echo
+            echo "Run: $RUN_URL"
+            echo
+            echo "Failed checks:"
+            echo
+            if [ -s "$REPORT" ]; then
+              jq -r '.checks[] | select(.status == "fail") | "- `\(.name)`: \(.detail)"' "$REPORT" || echo "- The doctor report is not valid JSON. Read the run log."
+            else
+              echo "- A step before \`doctor\` failed, for example \`cargo xtask api-routes\` or the build. Read the run log."
+            fi
+            echo
+            echo "See \"Check for front-end drift\" in \`docs/en/tools-reference.md\` for the procedure."
+          } > "$BODY"
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$DRIFT_ISSUE_TITLE\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$BODY"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$DRIFT_ISSUE_TITLE" --body-file "$BODY"
+          fi
+
+      - name: Close the drift issue
+        if: success() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$DRIFT_ISSUE_TITLE\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "The scheduled check passes again: $RUN_URL"
+          fi

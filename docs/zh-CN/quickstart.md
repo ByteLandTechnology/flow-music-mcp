@@ -58,7 +58,7 @@ HTTP 选项与安全规则请参阅[工具参考](tools-reference.md#http-传输
 
 然后使用 `{"probe": true}` 调用 `music_status`。结果会显示 `signed_in: true`、您的套餐和额度。
 
-也可以在终端中运行 `flow-music-mcp login --home /path/to/.flow-music-mcp` 完成登录。请先停止 MCP 客户端，因为两个 `flow-music-mcp` 进程不能同时使用同一个 Chrome 配置文件。运行 `flow-music-mcp doctor` 可以检查 Chrome 二进制文件、数据目录和登录状态。
+也可以在终端中运行 `flow-music-mcp login --home /path/to/.flow-music-mcp` 完成登录。请先停止 MCP 客户端，因为两个 `flow-music-mcp` 进程不能同时使用同一个 Chrome 配置文件。运行 `flow-music-mcp doctor` 可以检查 Chrome 二进制文件、数据目录、登录状态，以及线上站点的内部 API 路由与响应字段。
 
 ## 4. 创作歌曲
 

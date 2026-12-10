@@ -255,3 +255,21 @@ export async function fetchBinary(path: string): Promise<BinaryResult> {
     base64: resp.ok ? toBase64(bytes) : "",
   };
 }
+
+/**
+ * Sends one GET request without credentials to each path below the API base.
+ * Returns the HTTP status of each response in the same order, or 0 when a request fails.
+ */
+export async function probeRoutes(paths: string[]): Promise<number[]> {
+  const statuses: number[] = [];
+  for (const path of paths) {
+    try {
+      const resp = await fetch(API_BASE + path, { credentials: "omit", cache: "no-store" });
+      statuses.push(resp.status);
+      await resp.body?.cancel().catch(() => undefined);
+    } catch {
+      statuses.push(0);
+    }
+  }
+  return statuses;
+}
