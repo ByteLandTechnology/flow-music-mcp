@@ -235,6 +235,25 @@ impl FieldReport {
         }
     }
 
+    /// Returns the `id` of the first record in the list at `pointer` in `body`.
+    ///
+    /// Records a skipped probe when the list is empty, and a failure when the first record
+    /// has no string `id`. A list that is missing is a failure that `compare` records.
+    fn first_id(&mut self, body: Option<&Value>, pointer: &str, what: &str) -> Option<String> {
+        let first = body?.pointer(pointer)?.as_array()?.first();
+        let Some(first) = first else {
+            self.skipped.push(format!("{what} record (no {what})"));
+            return None;
+        };
+        let id = first.get("id").and_then(Value::as_str);
+        if id.is_none() {
+            self.failures.push(format!(
+                "{what} list: the first record must have a string /id"
+            ));
+        }
+        id.map(str::to_string)
+    }
+
     /// Sends GET `path`, compares the response with `fields`, and returns the body.
     async fn get(&mut self, client: &MusicClient, path: &str, fields: &[Field]) -> Option<Value> {
         let label = format!("GET {}", path.split('?').next().unwrap_or(path));
@@ -306,6 +325,13 @@ pub(crate) async fn check_routes(engine: &ChromeEngine) -> Value {
             NAME,
             "fail",
             "No request reached the Google Flow Music API; the API base path or the network changed",
+        );
+    }
+    if missing_status == 0 {
+        return check(
+            NAME,
+            "fail",
+            "The control request to a route that does not exist got no response; the route check did not complete",
         );
     }
     let like_missing: Vec<(&str, u64)> = API_ROUTES
@@ -383,8 +409,8 @@ pub(crate) async fn check_fields(engine: &Arc<ChromeEngine>) -> Value {
     }
 
     let clips = report.get(&client, CLIP_LIST_PATH, CLIP_LIST_FIELDS).await;
-    match text_at(clips.as_ref(), "/clips/0/id") {
-        Some(id) => match client.post("/clips", json!({ "clip_ids": [id] })).await {
+    if let Some(id) = report.first_id(clips.as_ref(), "/clips", "song") {
+        match client.post("/clips", json!({ "clip_ids": [id] })).await {
             Ok(body) => {
                 let record = body
                     .get("clips")
@@ -394,22 +420,16 @@ pub(crate) async fn check_fields(engine: &Arc<ChromeEngine>) -> Value {
                 report.compare("POST /clips: /clips/<id>", &record, CLIP_FIELDS);
             }
             Err(e) => report.failures.push(format!("POST /clips: {e:#}")),
-        },
-        None => report.skipped.push("clip record (no song)".to_string()),
+        }
     }
 
     let sessions = report
         .get(&client, SESSION_LIST_PATH, SESSION_LIST_FIELDS)
         .await;
-    match text_at(sessions.as_ref(), "/0/id") {
-        Some(id) => {
-            report
-                .get(&client, &format!("/conversations/{id}"), SESSION_FIELDS)
-                .await;
-        }
-        None => report
-            .skipped
-            .push("session record (no session)".to_string()),
+    if let Some(id) = report.first_id(sessions.as_ref(), "", "session") {
+        report
+            .get(&client, &format!("/conversations/{id}"), SESSION_FIELDS)
+            .await;
     }
 
     let skipped = if report.skipped.is_empty() {

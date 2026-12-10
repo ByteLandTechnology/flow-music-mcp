@@ -103,7 +103,7 @@ jobs:
           exit "$status"
 
       - name: Open or update the drift issue
-        if: failure() && steps.doctor.conclusion == 'failure' && github.event_name == 'schedule'
+        if: failure() && github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -117,7 +117,11 @@ jobs:
             echo
             echo "Failed checks:"
             echo
-            jq -r '.checks[] | select(.status == "fail") | "- `\(.name)`: \(.detail)"' "$REPORT" || echo "- The report is not available. Read the run log."
+            if [ -s "$REPORT" ]; then
+              jq -r '.checks[] | select(.status == "fail") | "- `\(.name)`: \(.detail)"' "$REPORT" || echo "- The doctor report is not valid JSON. Read the run log."
+            else
+              echo "- A step before \`doctor\` failed, for example \`cargo xtask api-routes\` or the build. Read the run log."
+            fi
             echo
             echo "See \"Check for front-end drift\" in \`docs/en/tools-reference.md\` for the procedure."
           } > "$BODY"
