@@ -272,7 +272,9 @@ fn text_at(body: Option<&Value>, pointer: &str) -> Option<String> {
 ///
 /// The page sends one GET request without credentials to each route. A route that exists
 /// answers with a status such as 401 or 405. The check fails when a route answers with the
-/// same status as a route that does not exist.
+/// same status as a route that does not exist. A route with an ID segment is an exception:
+/// there, that status can also mean that no record has the probe ID, so the check only
+/// reports the route as not confirmed.
 pub(crate) async fn check_routes(engine: &ChromeEngine) -> Value {
     const NAME: &str = "api-routes";
     if let Err(e) = engine.ensure_app_page().await {
@@ -306,20 +308,13 @@ pub(crate) async fn check_routes(engine: &ChromeEngine) -> Value {
             "No request reached the Google Flow Music API; the API base path or the network changed",
         );
     }
-    let gone: Vec<String> = API_ROUTES
+    let like_missing: Vec<(&str, u64)> = API_ROUTES
         .iter()
         .zip(statuses.iter().skip(1))
         .filter(|(_, status)| **status == missing_status || **status == 0)
-        .map(|(route, status)| format!("{route} (HTTP {status})"))
+        .map(|(route, status)| (*route, *status))
         .collect();
-    if gone.is_empty() {
-        return check(
-            NAME,
-            "ok",
-            format!("All {total} API routes exist (a missing route returns HTTP {missing_status})"),
-        );
-    }
-    if gone.len() == total {
+    if like_missing.len() == total {
         return check(
             NAME,
             "warn",
@@ -328,13 +323,41 @@ pub(crate) async fn check_routes(engine: &ChromeEngine) -> Value {
             ),
         );
     }
+    let describe = |items: &[&(&str, u64)]| {
+        items
+            .iter()
+            .map(|(route, status)| format!("{route} (HTTP {status})"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let (unconfirmed, gone): (Vec<_>, Vec<_>) = like_missing
+        .iter()
+        .partition(|(route, status)| route.contains("{}") && *status != 0);
+    let note = if unconfirmed.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "; not confirmed, because the status can also mean that no record has the probe ID: {}",
+            describe(&unconfirmed)
+        )
+    };
+    if gone.is_empty() {
+        return check(
+            NAME,
+            "ok",
+            format!(
+                "{} of {total} API routes exist (a missing route returns HTTP {missing_status}){note}",
+                total - unconfirmed.len()
+            ),
+        );
+    }
     check(
         NAME,
         "fail",
         format!(
-            "{} of {total} API routes answer like a missing route (HTTP {missing_status}): {}",
+            "{} of {total} API routes answer like a missing route (HTTP {missing_status}): {}{note}",
             gone.len(),
-            gone.join(", ")
+            describe(&gone)
         ),
     )
 }

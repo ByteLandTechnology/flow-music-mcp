@@ -31,7 +31,7 @@ Google Flow Music 没有公开 API。各工具调用的是 Web 应用的内部 A
 | 检查 | 命令 | 登录 | 检查内容 |
 | :--- | :--- | :--- | :--- |
 | 路由清单 | `cargo xtask api-routes` | 不需要，离线 | `src/contract.rs` 中的 `API_ROUTES` 与 `src/` 和 `ts/` 实际调用的 API 路由一致。`cargo xtask check` 与 `cargo xtask ci` 包含此项检查。 |
-| `api-routes` | `flow-music-mcp doctor` | 不需要 | 页面向 `API_ROUTES` 中的每条路由发送一个不带凭据的 GET 请求。若某条路由返回的 HTTP 状态码与不存在的路由相同，则检查失败。 |
+| `api-routes` | `flow-music-mcp doctor` | 不需要 | 页面向 `API_ROUTES` 中的每条路由发送一个不带凭据的 GET 请求。若某条路由返回的 HTTP 状态码与不存在的路由相同，则检查失败。对于带 ID 的路由，该状态码也可能表示没有记录使用探测 ID，因此检查只将其报告为未确认，不会失败。 |
 | `api-fields` | `flow-music-mcp doctor` | 需要 | 页面读取账户、积分、套餐、各列表的第一页、一首歌曲和一个会话。若请求失败，或代码读取的响应字段缺失或类型不同，则检查失败。 |
 
 运行 `doctor` 前请先停止 MCP 客户端，因为两个 `flow-music-mcp` 进程不能同时使用同一个数据目录。每项失败的检查都会指出具体的路由或字段。修复时，请在 `https://www.flowmusic.app` 上用浏览器开发者工具的网络面板找到新的路由或字段，修改代码和 `src/contract.rs`，然后重新运行检查。

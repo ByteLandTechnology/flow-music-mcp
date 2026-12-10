@@ -31,7 +31,7 @@ Google Flow Music has no public API. The tools call the internal API of the web 
 | Check | Command | Sign-in | What it checks |
 | :--- | :--- | :--- | :--- |
 | Route list | `cargo xtask api-routes` | Not necessary, offline | `API_ROUTES` in `src/contract.rs` is equal to the API routes that `src/` and `ts/` call. `cargo xtask check` and `cargo xtask ci` include this check. |
-| `api-routes` | `flow-music-mcp doctor` | Not necessary | The page sends one GET request without credentials to each route in `API_ROUTES`. The check fails when a route answers with the same HTTP status as a route that does not exist. |
+| `api-routes` | `flow-music-mcp doctor` | Not necessary | The page sends one GET request without credentials to each route in `API_ROUTES`. The check fails when a route answers with the same HTTP status as a route that does not exist. For a route with an ID, that status can also mean that no record has the probe ID, so the check reports the route as not confirmed and does not fail. |
 | `api-fields` | `flow-music-mcp doctor` | Necessary | The page reads the account, the credits, the plan, the first page of each list, one song, and one session. The check fails when a request fails or when a response field that the code reads is missing or has a different type. |
 
 Stop your MCP client before you run `doctor`, because two `flow-music-mcp` processes cannot use one data directory. Each failed check names the route or the field. To repair a failure, find the new route or field in the network panel of the browser developer tools on `https://www.flowmusic.app`, change the code and `src/contract.rs`, and run the checks again.
