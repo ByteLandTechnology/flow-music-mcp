@@ -340,6 +340,22 @@ pub(crate) async fn check_routes(engine: &ChromeEngine) -> Value {
         .filter(|(_, status)| **status == missing_status || **status == 0)
         .map(|(route, status)| (*route, *status))
         .collect();
+    let no_response: Vec<&str> = like_missing
+        .iter()
+        .filter(|(_, status)| *status == 0)
+        .map(|(route, _)| *route)
+        .collect();
+    if !no_response.is_empty() {
+        return check(
+            NAME,
+            "fail",
+            format!(
+                "{} of {total} route requests got no response, so the route check did not complete: {}",
+                no_response.len(),
+                no_response.join(", ")
+            ),
+        );
+    }
     if like_missing.len() == total {
         return check(
             NAME,
@@ -358,7 +374,7 @@ pub(crate) async fn check_routes(engine: &ChromeEngine) -> Value {
     };
     let (unconfirmed, gone): (Vec<_>, Vec<_>) = like_missing
         .iter()
-        .partition(|(route, status)| route.contains("{}") && *status != 0);
+        .partition(|(route, _)| route.contains("{}"));
     let note = if unconfirmed.is_empty() {
         String::new()
     } else {
