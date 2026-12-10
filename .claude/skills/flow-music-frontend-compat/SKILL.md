@@ -19,7 +19,7 @@ Write all English text in ASD-STE100. Obey `AGENTS.md`. Put test tools, scripts,
 ## 1. Confirm that the code is the problem
 
 1. Find the running server version. Run `flow-music-mcp --version` and `ps` for the `flow-music-mcp serve` process. The MCP client caches the `npx @flow-music-mcp/cli` package. A cached old version can fail after a fix is released, and the fix is a restart (`/mcp` reconnect, or delete the `~/.npm/_npx/<hash>` directory). Do not change code before this check.
-2. Run `flow-music-mcp doctor --json`. Read the `chrome`, `home`, `instance-lock`, and `sign-in` checks. A `fail` on `chrome`, `home`, or `instance-lock` is a local problem, not a front-end change.
+2. Run `flow-music-mcp doctor --json`. Read the `chrome`, `home`, `instance-lock`, and `sign-in` checks. A `fail` on `chrome`, `home`, or `instance-lock` is a local problem, not a front-end change. While a server holds the lock of the home directory, `instance-lock` shows `warn` and `sign-in` shows `skip`. Then use step 3 for the sign-in state.
 3. Call `music_status` with `{"probe": true}`. Read `account.auth` (`signed_in`, `has_session`, `token_expired`, `status`), `account.credits`, and `account.plan`.
 4. Use this table to find the next step:
 
@@ -124,7 +124,7 @@ Delete, privacy, and `music_login` (`logout`) change the user's account or libra
 
 1. Change only the paths, keys, and names that changed. Keep fixed API paths in Rust. Do not add a generic API or tool-call pass-through tool.
 2. Run section 3 again.
-3. Run `flow-music-mcp doctor --json` and `music_status` with `probe: true` on the test server. `sign-in` must be `ok`, and `credits` and `plan` must not be `null`.
+3. Stop the test server, and run `flow-music-mcp --home <copy> doctor --json`. `doctor` needs the lock of the home directory, thus it cannot check the sign-in while the server runs. `sign-in` must be `ok`. Then start the test server again and call `music_status` with `probe: true`. `signed_in` must be `true`, and `credits` and `plan` must not be `null`.
 4. Run the read-only tools in section 5. Then, with the user's approval, run one item for each changed path: for example `music_generate` with a short length, `music_stems`, or `music_upload`. Each item must finish, not only start. Download the result and check the file.
 5. Report the items that you did not test.
 6. Remove the test items, the bundle in `/tmp/fmm-smoke`, captured responses, and the copied home directory.
