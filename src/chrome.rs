@@ -246,13 +246,30 @@ impl ManagedChrome {
     }
 }
 
+/// Deletes the Chrome profile directory `dir`. A directory that does not exist is not an error.
+///
+/// A failure is an error, because the profile holds the Google session. A caller that
+/// reports a sign-out or a clean sign-in must not report success while the session stays on disk.
+pub(crate) async fn remove_profile_dir(dir: &std::path::Path) -> Result<()> {
+    match tokio::fs::remove_dir_all(dir).await {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e).with_context(|| {
+            format!(
+                "Failed to delete the Chrome profile {}. The Google session stays on disk",
+                dir.display()
+            )
+        }),
+    }
+}
+
 impl LoginChrome {
     /// Launches standard visible Chrome on a clean `<home>/chrome-profile` (`0700`) without CDP flags.
     pub(crate) async fn launch(start_url: &str) -> Result<Self> {
         let chrome = resolve_chrome_binary()?;
         let profile_dir = chrome_profile_dir();
         prepare_profile_dir(&profile_dir).await?;
-        let _ = tokio::fs::remove_dir_all(&profile_dir).await;
+        remove_profile_dir(&profile_dir).await?;
         create_private_dir_all(&profile_dir)?;
 
         let initial_url = if start_url.trim().is_empty() {

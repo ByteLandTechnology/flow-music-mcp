@@ -111,8 +111,8 @@ impl ChromeEngine {
         if let Some(old) = prev_login {
             old.shutdown().await;
         }
-        self.visible.store(true, Ordering::Release);
         let login = LoginChrome::launch(start_url).await?;
+        self.visible.store(true, Ordering::Release);
         *self.login_chrome.lock().await = Some(login);
         Ok(())
     }
@@ -344,8 +344,7 @@ impl ChromeEngine {
             shutdown_active(old).await;
         }
         self.visible.store(false, Ordering::Release);
-        let _ = tokio::fs::remove_dir_all(crate::config::chrome_profile_dir()).await;
-        Ok(())
+        crate::chrome::remove_profile_dir(&crate::config::chrome_profile_dir()).await
     }
 }
 
