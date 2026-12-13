@@ -6,7 +6,7 @@
 import { isExpired, readSession } from "./session";
 
 /** Base path of the internal API on the application origin. */
-const API_BASE = "/__api";
+export const API_BASE = "/__api";
 
 /** Maximum number of characters of a non-JSON response body that the runtime returns. */
 const TEXT_LIMIT = 4000;
@@ -45,22 +45,8 @@ export interface StreamResult {
   done: boolean;
 }
 
-/** Binary response encoded for transfer over CDP. */
-export interface BinaryResult {
-  /** HTTP status code. */
-  status: number;
-  /** Runtime error code when no request was sent. */
-  error?: string;
-  /** Value of the `Content-Type` response header. */
-  contentType: string;
-  /** Value of the `Content-Disposition` response header. */
-  contentDisposition: string;
-  /** Base64 response bytes. */
-  base64: string;
-}
-
 /** Returns the authorization header, or an error code when the session is not usable. */
-function authHeader(): { header?: string; error?: string } {
+export function authHeader(): { header?: string; error?: string } {
   const session = readSession();
   if (!session) {
     return { error: "signed_out" };
@@ -204,16 +190,6 @@ function fromBase64(b64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** Encodes bytes to Base64 text in chunks to keep the call stack small. */
-function toBase64(bytes: Uint8Array): string {
-  let bin = "";
-  const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + step));
-  }
-  return btoa(bin);
-}
-
 /** Uploads one file as multipart field `fieldName` to `path` with extra text `fields`. */
 export async function upload(
   path: string,
@@ -238,22 +214,6 @@ export async function upload(
     body: form,
   });
   return { status: resp.status, body: await readBody(resp) };
-}
-
-/** Downloads the API resource at `path` and returns its bytes as Base64. */
-export async function fetchBinary(path: string): Promise<BinaryResult> {
-  const auth = authHeader();
-  if (!auth.header) {
-    return { status: 0, error: auth.error, contentType: "", contentDisposition: "", base64: "" };
-  }
-  const resp = await fetch(API_BASE + path, { headers: { Authorization: auth.header } });
-  const bytes = new Uint8Array(await resp.arrayBuffer());
-  return {
-    status: resp.status,
-    contentType: resp.headers.get("content-type") ?? "",
-    contentDisposition: resp.headers.get("content-disposition") ?? "",
-    base64: resp.ok ? toBase64(bytes) : "",
-  };
 }
 
 /**

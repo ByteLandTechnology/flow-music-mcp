@@ -7,11 +7,12 @@
 //! access token expired, the client reloads the page once so that the page client
 //! refreshes the token, and then sends the request again.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::io::AsyncWriteExt;
 
 use crate::engine::ChromeEngine;
 
@@ -42,15 +43,23 @@ pub(crate) struct StreamChunk {
     pub(crate) done: bool,
 }
 
-/// Binary response body with its headers.
+/// Maximum number of bytes in one chunk that the page runtime returns.
+///
+/// One CDP reply above 16 MiB closes the connection, so the page returns a file in chunks.
+const BINARY_CHUNK_BYTES: usize = 262_144;
+
+/// Maximum size of one file that `fetch_binary_to` saves.
+const BINARY_BYTE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
+
+/// Headers and size of a binary response that `fetch_binary_to` saved to a file.
 #[derive(Debug, Clone)]
 pub(crate) struct BinaryResponse {
     /// Value of the `Content-Type` header.
     pub(crate) content_type: Option<String>,
     /// Value of the `Content-Disposition` header.
     pub(crate) disposition: Option<String>,
-    /// Response bytes.
-    pub(crate) bytes: Vec<u8>,
+    /// Number of bytes written.
+    pub(crate) size: u64,
 }
 
 /// Client for the Google Flow Music internal API.
@@ -250,22 +259,81 @@ impl MusicClient {
         Ok(body)
     }
 
-    /// Downloads the API resource at `path`.
-    pub(crate) async fn fetch_binary(&self, path: &str) -> Result<BinaryResponse> {
+    /// Downloads the API resource at `path` and writes it to `file` in chunks.
+    pub(crate) async fn fetch_binary_to(
+        &self,
+        path: &str,
+        file: &mut tokio::fs::File,
+    ) -> Result<BinaryResponse> {
         check_api_path(path)?;
-        let res = self
-            .call("fetchBinary", json!([path]), Duration::from_secs(300))
+        let info = self
+            .call(
+                "beginBinaryRead",
+                json!([path, BINARY_BYTE_LIMIT]),
+                Duration::from_secs(330),
+            )
             .await?;
-        let status = http_status(&res);
+        let status = http_status(&info);
         if !(200..300).contains(&status) {
             anyhow::bail!("Download from {} returned HTTP {}", path, status);
         }
-        let bytes = BASE64.decode(res.get("base64").and_then(Value::as_str).unwrap_or(""))?;
+        let id = str_at(&info, "/id").context("The runtime returned no transfer ID")?;
+        let written = self.read_binary_chunks(&id, file).await;
+        // The page closes a complete or failed transfer. This call releases the others.
+        let closed = self
+            .engine
+            .call_runtime("closeBinaryRead", json!([id]), Duration::from_secs(10))
+            .await;
+        let size = written?;
+        closed?;
         Ok(BinaryResponse {
-            content_type: str_at(&res, "/contentType"),
-            disposition: str_at(&res, "/contentDisposition"),
-            bytes,
+            content_type: str_at(&info, "/contentType"),
+            disposition: str_at(&info, "/contentDisposition"),
+            size,
         })
+    }
+
+    /// Reads the transfer `id` to its end, writes each chunk to `file`, and returns the size.
+    async fn read_binary_chunks(&self, id: &str, file: &mut tokio::fs::File) -> Result<u64> {
+        let mut size = 0u64;
+        loop {
+            let chunk = self
+                .engine
+                .call_runtime("readBinaryChunk", json!([id]), Duration::from_secs(60))
+                .await?;
+            let b64 = chunk
+                .get("b64")
+                .and_then(Value::as_str)
+                .context("The runtime returned no chunk")?;
+            let bytes = BASE64.decode(b64).context("The chunk is not Base64")?;
+            anyhow::ensure!(
+                bytes.len() <= BINARY_CHUNK_BYTES,
+                "The chunk exceeds the size limit"
+            );
+            let eof = chunk
+                .get("eof")
+                .and_then(Value::as_bool)
+                .context("The chunk has no end flag")?;
+            anyhow::ensure!(
+                !bytes.is_empty() || eof,
+                "The runtime returned an empty chunk before the end"
+            );
+            size += bytes.len() as u64;
+            anyhow::ensure!(
+                size <= BINARY_BYTE_LIMIT,
+                "The file exceeds the {BINARY_BYTE_LIMIT} byte limit"
+            );
+            anyhow::ensure!(
+                chunk.get("size").and_then(Value::as_u64) == Some(size),
+                "The byte count of the runtime does not match the received data"
+            );
+            file.write_all(&bytes).await?;
+            if eof {
+                break;
+            }
+        }
+        file.flush().await?;
+        Ok(size)
     }
 
     /// Computes the UUID version 5 of `name` in `namespace` with the page runtime.

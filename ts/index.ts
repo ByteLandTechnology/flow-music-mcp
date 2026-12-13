@@ -3,7 +3,8 @@
 
 // Browser runtime bundle entry point that registers window.__flowMusicMcp once per document.
 
-import { api, fetchBinary, probeRoutes, readStream, upload } from "./api";
+import { api, probeRoutes, readStream, upload } from "./api";
+import { beginBinaryRead, closeBinaryRead, readBinaryChunk } from "./binary";
 import { checkAuth } from "./check_auth";
 import { uuidV5 } from "./uuid";
 
@@ -17,8 +18,12 @@ interface MusicRuntime {
   readStream: typeof readStream;
   /** Uploads one file as multipart form data. */
   upload: typeof upload;
-  /** Downloads one API resource as Base64. */
-  fetchBinary: typeof fetchBinary;
+  /** Opens one API resource for a transfer in chunks. */
+  beginBinaryRead: typeof beginBinaryRead;
+  /** Reads one chunk of an open transfer. */
+  readBinaryChunk: typeof readBinaryChunk;
+  /** Closes an open transfer. */
+  closeBinaryRead: typeof closeBinaryRead;
   /** Reads the HTTP status of API routes without credentials. */
   probeRoutes: typeof probeRoutes;
   /** Computes a UUID version 5 value. */
@@ -33,5 +38,15 @@ declare global {
 }
 
 if (!window.__flowMusicMcp) {
-  window.__flowMusicMcp = { checkAuth, api, readStream, upload, fetchBinary, probeRoutes, uuidV5 };
+  window.__flowMusicMcp = {
+    checkAuth,
+    api,
+    readStream,
+    upload,
+    beginBinaryRead,
+    readBinaryChunk,
+    closeBinaryRead,
+    probeRoutes,
+    uuidV5,
+  };
 }

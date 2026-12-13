@@ -116,14 +116,12 @@ async fn stream_public(client: &MusicClient, url: &str, temp_path: &Path) -> Res
 
 /// Fetches an API resource through the page runtime and writes it to `temp_path`.
 async fn fetch_api(client: &MusicClient, path: &str, temp_path: &Path) -> Result<Staged> {
-    let res = client.fetch_binary(path).await?;
     let mut file = tokio::fs::File::from_std(open_private_file(temp_path)?);
-    file.write_all(&res.bytes).await?;
-    file.flush().await?;
+    let res = client.fetch_binary_to(path, &mut file).await?;
     Ok(Staged {
         content_type: res.content_type,
         disposition: res.disposition,
-        size: res.bytes.len() as u64,
+        size: res.size,
     })
 }
 
