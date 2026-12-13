@@ -27,9 +27,6 @@ const LYRICS_NAMESPACE: &str = "b8f9e3a1-7c2d-4f5e-9a8b-1c3d5e7f9a2b";
 /// Lyrics text that marks an instrumental song.
 const INSTRUMENTAL: &str = "[Instrumental]";
 
-/// Maximum time for a Producer tool call to return.
-pub(crate) const TOOL_TIMEOUT: Duration = Duration::from_secs(600);
-
 /// Maximum time for created clips to finish rendering.
 pub(crate) const RENDER_TIMEOUT: Duration = Duration::from_secs(900);
 
@@ -199,11 +196,8 @@ pub(crate) async fn run_generate(
     let outcome = run_tool(
         client,
         ToolRequest {
-            tool_name: "audio__create_song",
-            args: built.args,
-            conversation_id: req.session_id.as_deref(),
             lyrics_map: built.lyrics_map,
-            timeout: TOOL_TIMEOUT,
+            ..ToolRequest::new("audio__create_song", built.args, req.session_id.as_deref())
         },
         &progress,
     )
@@ -232,13 +226,11 @@ pub(crate) async fn run_lyrics(
         "write" | "create" => {
             let out = run_tool(
                 client,
-                ToolRequest {
-                    tool_name: "lyrics__create",
-                    args: json!({ "prompt": req.prompt }),
-                    conversation_id: conversation.as_deref(),
-                    lyrics_map: Map::new(),
-                    timeout: TOOL_TIMEOUT,
-                },
+                ToolRequest::new(
+                    "lyrics__create",
+                    json!({ "prompt": req.prompt }),
+                    conversation.as_deref(),
+                ),
                 &progress,
             )
             .await?;
@@ -251,13 +243,11 @@ pub(crate) async fn run_lyrics(
                 (None, Some(text)) => {
                     let reg = run_tool(
                         client,
-                        ToolRequest {
-                            tool_name: "lyrics__register",
-                            args: json!({ "lyrics": text }),
-                            conversation_id: conversation.as_deref(),
-                            lyrics_map: Map::new(),
-                            timeout: TOOL_TIMEOUT,
-                        },
+                        ToolRequest::new(
+                            "lyrics__register",
+                            json!({ "lyrics": text }),
+                            conversation.as_deref(),
+                        ),
                         &progress,
                     )
                     .await?;
@@ -272,13 +262,11 @@ pub(crate) async fn run_lyrics(
             };
             let out = run_tool(
                 client,
-                ToolRequest {
-                    tool_name: "lyrics__edit",
-                    args: json!({ "lyrics_id": lyrics_id, "prompt": req.prompt }),
-                    conversation_id: conversation.as_deref(),
-                    lyrics_map: Map::new(),
-                    timeout: TOOL_TIMEOUT,
-                },
+                ToolRequest::new(
+                    "lyrics__edit",
+                    json!({ "lyrics_id": lyrics_id, "prompt": req.prompt }),
+                    conversation.as_deref(),
+                ),
                 &progress,
             )
             .await?;

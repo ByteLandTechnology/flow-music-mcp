@@ -11,13 +11,13 @@
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 use crate::client::MusicClient;
 use crate::db::MusicDb;
 use crate::download::{download_target, video_target};
-use crate::generation::{RENDER_TIMEOUT, TOOL_TIMEOUT, finish_clips};
+use crate::generation::{RENDER_TIMEOUT, finish_clips};
 use crate::producer::{
     READ_ATTEMPTS, READ_RETRY_PAUSE, ToolRequest, clip_ids_in, run_chat, run_tool,
 };
@@ -293,13 +293,11 @@ pub(crate) async fn run_video_job(
         "social" => {
             let outcome = run_tool(
                 client,
-                ToolRequest {
-                    tool_name: "video__create_social_video",
-                    args: json!({ "clip_id": clip_id, "length_s": req.length_s.unwrap_or(15) }),
-                    conversation_id: req.session_id.as_deref(),
-                    lyrics_map: Map::new(),
-                    timeout: TOOL_TIMEOUT,
-                },
+                ToolRequest::new(
+                    "video__create_social_video",
+                    json!({ "clip_id": clip_id, "length_s": req.length_s.unwrap_or(15) }),
+                    req.session_id.as_deref(),
+                ),
                 &progress,
             )
             .await?;
@@ -323,13 +321,11 @@ pub(crate) async fn run_video_job(
             )));
             let proposal = run_tool(
                 client,
-                ToolRequest {
-                    tool_name: "video__propose_music_video",
-                    args: json!({ "inputs": inputs }),
-                    conversation_id: req.session_id.as_deref(),
-                    lyrics_map: Map::new(),
-                    timeout: TOOL_TIMEOUT,
-                },
+                ToolRequest::new(
+                    "video__propose_music_video",
+                    json!({ "inputs": inputs }),
+                    req.session_id.as_deref(),
+                ),
                 &progress,
             )
             .await?;
@@ -337,13 +333,7 @@ pub(crate) async fn run_video_job(
             // The server takes the inputs of the latest proposal in the session.
             let outcome = run_tool(
                 client,
-                ToolRequest {
-                    tool_name: "video__create_music_video",
-                    args: json!({}),
-                    conversation_id: session.as_deref(),
-                    lyrics_map: Map::new(),
-                    timeout: TOOL_TIMEOUT,
-                },
+                ToolRequest::new("video__create_music_video", json!({}), session.as_deref()),
                 &progress,
             )
             .await?;

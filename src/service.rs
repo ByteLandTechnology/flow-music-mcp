@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use crate::auth::{self, LoginParams};
 use crate::chat::{self, ChatParams, VideoParams};
-use crate::client::MusicClient;
+use crate::client::{MusicClient, str_at};
 use crate::collections::{self, PlaylistsParams, SpacesParams};
 use crate::config;
 use crate::db::{
@@ -90,15 +90,6 @@ fn summary(text: &str) -> String {
     let mut out: String = trimmed.chars().take(119).collect();
     out.push('…');
     out
-}
-
-/// Returns a non-empty string at JSON `pointer` in `value`.
-fn str_at(value: &Value, pointer: &str) -> Option<String> {
-    value
-        .pointer(pointer)
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
 }
 
 /// Application service that coordinates tools, background jobs, and SQLite storage.

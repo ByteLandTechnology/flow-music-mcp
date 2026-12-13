@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::time::Duration;
 
-use crate::client::MusicClient;
+use crate::client::{MusicClient, str_at};
 use crate::config::downloads_dir;
 use crate::db::{DownloadRecord, MusicDb, NewDownloadRecord};
 use crate::media_files::{
@@ -210,38 +210,30 @@ pub(crate) fn audio_format(raw: Option<&str>) -> Result<&'static str> {
         .ok_or_else(|| anyhow::anyhow!("Unknown audio format '{}'. Use m4a, wav, or mp3.", wanted))
 }
 
-/// Returns a non-empty string field of a clip record.
-fn clip_str(clip: &serde_json::Value, pointer: &str) -> Option<String> {
-    clip.pointer(pointer)
-        .and_then(serde_json::Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-}
-
 /// Builds the download target for the audio of `clip` in `format` (`m4a`, `wav`, or `mp3`).
 pub(crate) fn clip_audio_target(clip: &serde_json::Value, format: &str) -> Result<DownloadTarget> {
-    let id = clip_str(clip, "/id").ok_or_else(|| anyhow::anyhow!("Clip record has no id"))?;
+    let id = str_at(clip, "/id").ok_or_else(|| anyhow::anyhow!("Clip record has no id"))?;
     let source = match format {
         "wav" => DownloadSource::PublicUrl(
-            clip_str(clip, "/wav_url")
+            str_at(clip, "/wav_url")
                 .ok_or_else(|| anyhow::anyhow!("Clip {} has no WAV file yet", id))?,
         ),
         "mp3" => DownloadSource::Api(format!("/download/audio/{id}?format=mp3")),
         _ => DownloadSource::PublicUrl(
-            clip_str(clip, "/audio_url")
+            str_at(clip, "/audio_url")
                 .ok_or_else(|| anyhow::anyhow!("Clip {} has no audio file yet", id))?,
         ),
     };
-    let is_stem = clip_str(clip, "/op_type").as_deref() == Some("audio__split_stems");
+    let is_stem = str_at(clip, "/op_type").as_deref() == Some("audio__split_stems");
     Ok(DownloadTarget {
-        name: clip_str(clip, "/title").unwrap_or_else(|| id.clone()),
+        name: str_at(clip, "/title").unwrap_or_else(|| id.clone()),
         id,
         kind: if is_stem { "stem" } else { "audio" }.to_string(),
         media: MediaKind::Audio,
-        prompt: clip_str(clip, "/operation/sound_prompt"),
-        session_id: clip_str(clip, "/operation/conversation_id"),
+        prompt: str_at(clip, "/operation/sound_prompt"),
+        session_id: str_at(clip, "/operation/conversation_id"),
         session_title: None,
-        created_at: clip_str(clip, "/created_at"),
+        created_at: str_at(clip, "/created_at"),
         source,
     })
 }
