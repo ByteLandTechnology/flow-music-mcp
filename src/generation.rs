@@ -162,21 +162,29 @@ pub(crate) async fn finish_clips(
     let mut payload = json!({
         "clips": clips.iter().map(clip_summary).collect::<Vec<_>>(),
     });
+    let mut download_errors = Vec::new();
     if download {
-        let fmt = audio_format(format)?;
-        progress(JobEvent::Progress(format!("downloading {fmt}")));
-        let batch = download_clips(client, db, &clips, fmt).await;
-        if !batch.errors.is_empty() {
-            progress(JobEvent::Progress(format!(
-                "completed with download error(s): {}",
-                batch.errors.join(" | ")
-            )));
-            payload["download_errors"] = json!(batch.errors);
+        match audio_format(format) {
+            Ok(fmt) => {
+                progress(JobEvent::Progress(format!("downloading {fmt}")));
+                let batch = download_clips(client, db, &clips, fmt).await;
+                download_errors = batch.errors;
+                result.files = batch.files;
+                result.resources = batch.resources;
+            }
+            Err(e) => download_errors.push(format!("{e:#}")),
         }
-        result.files = batch.files;
-        result.resources = batch.resources;
+    }
+    if !download_errors.is_empty() {
+        progress(JobEvent::Progress(format!(
+            "completed with download error(s): {}",
+            download_errors.join(" | ")
+        )));
     }
     if let (Some(dst), Some(src)) = (payload.as_object_mut(), extra.as_object()) {
+        if !download_errors.is_empty() {
+            dst.insert("download_errors".to_string(), json!(download_errors));
+        }
         for (k, v) in src {
             dst.insert(k.clone(), v.clone());
         }

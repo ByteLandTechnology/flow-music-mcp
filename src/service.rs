@@ -209,12 +209,16 @@ impl MusicService {
     }
 
     /// Queues a song generation job.
+    ///
+    /// Each queue function that takes a download format checks it here, before the job can
+    /// spend credits.
     pub(crate) async fn generate(&self, req: GenerateParams) -> Result<JobView> {
         anyhow::ensure!(
             !req.prompt.trim().is_empty()
                 || req.lyrics.as_deref().is_some_and(|l| !l.trim().is_empty()),
             "Give a sound prompt or lyrics"
         );
+        download::audio_format(req.format.as_deref())?;
         self.enqueue(JobKind::Generate, &req.prompt, &req).await
     }
 
@@ -231,12 +235,14 @@ impl MusicService {
             "Unknown edit action '{}'. Use extend, replace, or cover.",
             req.action
         );
+        download::audio_format(req.format.as_deref())?;
         let text = format!("{} {}", req.action, req.clip_id);
         self.enqueue(JobKind::Edit, &text, &req).await
     }
 
     /// Queues a stem separation job.
     pub(crate) async fn stems(&self, req: StemsParams) -> Result<JobView> {
+        download::audio_format(req.format.as_deref())?;
         let text = format!("stems {}", req.clip_id);
         self.enqueue(JobKind::Stems, &text, &req).await
     }
@@ -244,6 +250,7 @@ impl MusicService {
     /// Queues a chat message to the Producer.
     pub(crate) async fn chat(&self, req: ChatParams) -> Result<JobView> {
         anyhow::ensure!(!req.message.trim().is_empty(), "Give a message");
+        download::audio_format(req.format.as_deref())?;
         self.enqueue(JobKind::Chat, &req.message, &req).await
     }
 
