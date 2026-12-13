@@ -22,6 +22,7 @@ use std::sync::Arc;
 use tokio::time::Duration;
 
 use crate::auth::LoginParams;
+use crate::background::BackgroundTasks;
 use crate::chat::{ChatParams, VideoParams};
 use crate::collections::{PlaylistsParams, SpacesParams};
 use crate::db::{DOWNLOAD_ASSET_RESOURCE_PREFIX, DOWNLOAD_RESOURCE_PREFIX, DownloadsParams};
@@ -45,6 +46,8 @@ pub(crate) struct MusicMcpServer {
     service: Arc<MusicService>,
     /// Generated `rmcp` router for registered tools.
     tool_router: ToolRouter<Self>,
+    /// Results of tool calls that continued after the inline wait limit.
+    background: BackgroundTasks,
 }
 
 impl MusicMcpServer {
@@ -53,6 +56,7 @@ impl MusicMcpServer {
         Self {
             service,
             tool_router: Self::tool_router(),
+            background: BackgroundTasks::default(),
         }
     }
 
@@ -83,9 +87,16 @@ impl MusicMcpServer {
         let task_id = format!("task_{}", &uuid::Uuid::new_v4().to_string()[..8]);
         let (tx, rx) =
             tokio::sync::oneshot::channel::<std::result::Result<Vec<ContentBlock>, String>>();
+        let background = self.background.clone();
+        let (id, name) = (task_id.clone(), tool.to_string());
         tokio::spawn(async move {
             let payload = fut.await.map_err(|e| format!("{e:#}"));
-            let _ = tx.send(payload);
+            if let Err(unsent) = tx.send(payload) {
+                // The inline wait ended. Keep the result for the status tool.
+                let outcome = unsent
+                    .and_then(|blocks| serde_json::to_value(&blocks).map_err(|e| e.to_string()));
+                background.finish(&id, &name, outcome);
+            }
         });
 
         match tokio::time::timeout(Duration::from_millis(PATIENCE_MS), rx).await {
@@ -96,10 +107,11 @@ impl MusicMcpServer {
                 tool
             ))]),
             Err(_) => {
+                self.background.mark_running(&task_id, tool);
                 let pending = json!({
                     "pending": true,
                     "task_id": task_id,
-                    "message": format!("{} continues in the background. Check music_status or music_downloads later.", tool)
+                    "message": format!("{} continues in the background. music_status shows its result under background_tasks with this task_id.", tool)
                 });
                 Self::ok_json(&pending)
             }
@@ -123,7 +135,16 @@ impl MusicMcpServer {
         description = "Report Google Flow Music session state, job queue, download index, and browser state. Set probe=true to start Chrome and read the account, plan, and credits."
     )]
     async fn music_status(&self, Parameters(req): Parameters<StatusParams>) -> CallToolResult {
-        Self::format_result(self.service.status(req.probe.unwrap_or(false)).await)
+        let mut res = self.service.status(req.probe.unwrap_or(false)).await;
+        if let Ok(status) = &mut res
+            && let Some(map) = status.as_object_mut()
+        {
+            map.insert(
+                "background_tasks".to_string(),
+                json!(self.background.list()),
+            );
+        }
+        Self::format_result(res)
     }
 
     /// Signs in through Google Chrome, reports the session, or signs out.

@@ -103,6 +103,8 @@ Queued tools return a job object with an eight-character `id`. Call `music_wait`
 
 Report Google Flow Music session state, job queue, download index, and browser state. Set probe=true to start Chrome and read the account, plan, and credits.
 
+A tool that waits for a slow operation returns `pending: true` and a `task_id` after 45 seconds, and the operation continues. `music_status` shows the last 20 of these tasks in `background_tasks`: each entry has `task_id`, `tool`, `state` (`running`, `done`, or `failed`), and the `result` or the `error` of the tool. The list is in memory and is empty after a restart.
+
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `probe` | boolean | no | Start Chrome if needed and read the account, plan, and credits (default false). |

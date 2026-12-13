@@ -4,6 +4,7 @@
 //! Binary entry point for `flow-music-mcp`.
 
 mod auth;
+mod background;
 mod cdp;
 mod chat;
 mod chrome;
