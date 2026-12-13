@@ -19,6 +19,7 @@ use serde::Serialize;
 use serde_json::json;
 use std::future::Future;
 use std::sync::Arc;
+use tokio::sync::oneshot::error::TryRecvError;
 use tokio::time::Duration;
 
 use crate::auth::LoginParams;
@@ -99,14 +100,30 @@ impl MusicMcpServer {
             }
         });
 
-        match tokio::time::timeout(Duration::from_millis(PATIENCE_MS), rx).await {
-            Ok(Ok(Ok(blocks))) => CallToolResult::success(blocks),
-            Ok(Ok(Err(e))) => CallToolResult::error(vec![ContentBlock::text(e)]),
-            Ok(Err(_)) => CallToolResult::error(vec![ContentBlock::text(format!(
+        let mut rx = rx;
+        // `None` is a task that continues. `Some(None)` is a task that ended with no result.
+        let inline = match tokio::time::timeout(Duration::from_millis(PATIENCE_MS), &mut rx).await {
+            Ok(received) => Some(received.ok()),
+            Err(_) => {
+                // The task can send its result after the last poll of the channel. Close the
+                // channel, so that a later send fails and the task keeps its result. Then read
+                // a result that is in the channel already.
+                rx.close();
+                match rx.try_recv() {
+                    Ok(payload) => Some(Some(payload)),
+                    Err(TryRecvError::Empty) => None,
+                    Err(TryRecvError::Closed) => Some(None),
+                }
+            }
+        };
+        match inline {
+            Some(Some(Ok(blocks))) => CallToolResult::success(blocks),
+            Some(Some(Err(e))) => CallToolResult::error(vec![ContentBlock::text(e)]),
+            Some(None) => CallToolResult::error(vec![ContentBlock::text(format!(
                 "{} failed unexpectedly before returning a result",
                 tool
             ))]),
-            Err(_) => {
+            None => {
                 self.background.mark_running(&task_id, tool);
                 let pending = json!({
                     "pending": true,
