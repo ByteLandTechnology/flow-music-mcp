@@ -73,4 +73,4 @@ Rust 端只使用固定的 API 路径。任何工具都不能向调用方指定�
 | `flow-music-mcp.db` | 下载文件的 SQLite 索引 | `0600` |
 | `downloads/` | 下载的音频、视频和图片 | `0700` 目录 |
 
-M4A、WAV、分轨和封面文件来自公开存储 URL。MP3 文件通过页面从 `GET /__api/download/audio/<clip_id>?format=mp3` 获取。服务器在为每个文件建立索引之前会检查文件的开头字节。
+M4A、WAV、分轨和封面文件来自公开存储 URL。MP3 文件通过页面从 `GET /__api/download/audio/<clip_id>?format=mp3` 获取。服务器在为每个文件建立索引之前会检查文件的开头字节。直接的 HTTP 下载使用环境变量 `HTTPS_PROXY`、`HTTP_PROXY` 和 `ALL_PROXY` 指定的代理。某个协议没有对应的变量时，在 macOS 和 Windows 上使用系统设置中手动配置的代理。不读取自动代理配置（PAC）文件。
