@@ -37,7 +37,7 @@ pub(crate) enum SongsAction {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct SongsParams {
     /// Song operation. The default is `list`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::mcp::null_as_default")]
     pub(crate) action: SongsAction,
     /// Clip IDs for "get" and "delete", or one clip ID for "rename" and "privacy".
     pub(crate) ids: Option<Vec<String>>,
@@ -76,7 +76,7 @@ pub(crate) enum SessionsAction {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct SessionsParams {
     /// Session operation. The default is `list`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::mcp::null_as_default")]
     pub(crate) action: SessionsAction,
     /// Session ID for "get", "rename", "stop", and "delete".
     pub(crate) id: Option<String>,

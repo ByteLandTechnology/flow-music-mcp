@@ -145,7 +145,7 @@ pub(crate) enum DownloadsAction {
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub(crate) struct DownloadsParams {
     /// Download record operation. The default is `list`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::mcp::null_as_default")]
     pub(crate) action: DownloadsAction,
     /// Download record row ID for "get", "read_chunk", or "delete".
     #[schemars(range(min = 1))]

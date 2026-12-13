@@ -42,7 +42,7 @@ pub(crate) enum LoginAction {
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct LoginParams {
     /// Sign-in operation. The default is `login`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::mcp::null_as_default")]
     pub(crate) action: LoginAction,
     /// Wait during "login" until sign-in finishes in Chrome (default true).
     pub(crate) wait: Option<bool>,
