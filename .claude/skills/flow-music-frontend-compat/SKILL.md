@@ -41,7 +41,7 @@ Write all English text in ASD-STE100. Obey `AGENTS.md`. Put test tools, scripts,
 - `ts/session.ts`: the session cookie name, the `base64-` prefix, the chunk order, and the fields `access_token`, `expires_at`, `user.id`, and `user.email`.
 - `ts/api.ts`: `API_BASE`, the `Authorization` header, the stream URL `/messages/<job_id>/stream` with `last_id` and `tool_progress`, the event fields `id`, `event`, and `data`, and the end events `final` and `error`.
 - `ts/check_auth.ts`: the sign-in check with `GET /users/me`.
-- `ts/index.ts`: the `window.__flowMusicMcp` object. `src/engine.rs` calls its methods by name, so keep the names `checkAuth`, `api`, `readStream`, `upload`, `fetchBinary`, and `uuidV5`.
+- `ts/index.ts`: the `window.__flowMusicMcp` object. `src/engine.rs` calls its methods by name, so keep the names `checkAuth`, `api`, `readStream`, `upload`, `beginBinaryRead`, `readBinaryChunk`, `closeBinaryRead`, `probeRoutes`, and `uuidV5`.
 - `src/config.rs`: `APP_ORIGIN`, `APP_URL`, and `LOGIN_URL`.
 - `src/producer.rs`: `/producer/tool-call`, `/conversation`, `/conversation/create`, `POST /clips`, the `tool-return` part, the clip fields `duration.status`, `clip_id`, `clip_outputs`, and `stems`, and `SELECTED_MODEL`. `SELECTED_MODEL` is the model name that `client_context` and the audio upload send as `selected_model`.
 - `src/generation.rs`, `src/edits.rs`, `src/chat.rs`: the Producer tool names (`audio__create_song`, `lyrics__create`, `lyrics__register`, `lyrics__edit`, `audio__render_edit`, `audio__split_stems`, `video__create_social_video`, `video__propose_music_video`, `video__create_music_video`), their arguments, and `/recipes/create`.
