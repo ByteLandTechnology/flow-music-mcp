@@ -121,11 +121,32 @@ pub(crate) struct DownloadRecord {
     pub(crate) resource_uri: String,
 }
 
+/// Operation of `music_downloads`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DownloadsAction {
+    /// Lists the download records.
+    #[default]
+    List,
+    /// Reads one download record.
+    Get,
+    /// Reads one part of a downloaded file.
+    ReadChunk,
+    /// Deletes download records and their files.
+    #[serde(alias = "remove")]
+    Delete,
+    /// Deletes the records of files that are not on the disk.
+    Prune,
+    /// Deletes all download records and their files, or those older than a number of days.
+    Clear,
+}
+
 /// Parameters for `music_downloads`.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 pub(crate) struct DownloadsParams {
-    /// Action name: "list" (default), "get", "read_chunk", "delete", "prune", or "clear".
-    pub(crate) action: Option<String>,
+    /// Download record operation. The default is `list`.
+    #[serde(default)]
+    pub(crate) action: DownloadsAction,
     /// Download record row ID for "get", "read_chunk", or "delete".
     #[schemars(range(min = 1))]
     pub(crate) id: Option<i64>,

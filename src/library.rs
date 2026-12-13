@@ -14,11 +14,31 @@ use crate::producer::{clip_summary, fetch_clips};
 /// Maximum number of characters of one message text in a session transcript.
 const TRANSCRIPT_TEXT_CHARS: usize = 2000;
 
+/// Operation of `music_songs`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SongsAction {
+    /// Lists the songs of the account.
+    #[default]
+    List,
+    /// Lists the favorite songs.
+    Favorites,
+    /// Reads songs by ID.
+    Get,
+    /// Changes the title of a song.
+    Rename,
+    /// Changes the privacy of a song.
+    Privacy,
+    /// Deletes songs.
+    Delete,
+}
+
 /// Parameters for `music_songs`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct SongsParams {
-    /// Action: "list" (default), "favorites", "get", "rename", "privacy", or "delete".
-    pub(crate) action: Option<String>,
+    /// Song operation. The default is `list`.
+    #[serde(default)]
+    pub(crate) action: SongsAction,
     /// Clip IDs for "get" and "delete", or one clip ID for "rename" and "privacy".
     pub(crate) ids: Option<Vec<String>>,
     /// New title for "rename".
@@ -33,11 +53,31 @@ pub(crate) struct SongsParams {
     pub(crate) offset: Option<u32>,
 }
 
+/// Operation of `music_sessions`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SessionsAction {
+    /// Lists the sessions of the account.
+    #[default]
+    List,
+    /// Reads one session and its messages.
+    Get,
+    /// Creates a session.
+    Create,
+    /// Changes the title of a session.
+    Rename,
+    /// Stops the active reply of a session.
+    Stop,
+    /// Deletes a session.
+    Delete,
+}
+
 /// Parameters for `music_sessions`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct SessionsParams {
-    /// Action: "list" (default), "get", "create", "rename", "stop", or "delete".
-    pub(crate) action: Option<String>,
+    /// Session operation. The default is `list`.
+    #[serde(default)]
+    pub(crate) action: SessionsAction,
     /// Session ID for "get", "rename", "stop", and "delete".
     pub(crate) id: Option<String>,
     /// New title for "rename".
@@ -74,8 +114,8 @@ fn clip_list(res: &Value) -> Vec<Value> {
 pub(crate) async fn songs(client: &MusicClient, req: SongsParams) -> Result<Value> {
     let limit = req.limit.unwrap_or(20).clamp(1, 100);
     let offset = req.offset.unwrap_or(0);
-    match req.action.as_deref().unwrap_or("list") {
-        "list" => {
+    match req.action {
+        SongsAction::List => {
             let path = format!(
                 "/clips/auth-user?limit={limit}&offset={offset}&filter=generations&include_disliked={}",
                 req.include_disliked.unwrap_or(false)
@@ -84,14 +124,14 @@ pub(crate) async fn songs(client: &MusicClient, req: SongsParams) -> Result<Valu
             let clips = clip_list(&res);
             Ok(json!({ "count": clips.len(), "offset": offset, "songs": clips }))
         }
-        "favorites" => {
+        SongsAction::Favorites => {
             let res = client
                 .get(&format!("/clips/favorites?limit={limit}&offset={offset}"))
                 .await?;
             let clips = clip_list(&res);
             Ok(json!({ "count": clips.len(), "offset": offset, "songs": clips }))
         }
-        "get" => {
+        SongsAction::Get => {
             let ids = req.ids.unwrap_or_default();
             anyhow::ensure!(!ids.is_empty(), "Action \"get\" needs 'ids'");
             let clips = fetch_clips(client, &ids).await?;
@@ -104,7 +144,7 @@ pub(crate) async fn songs(client: &MusicClient, req: SongsParams) -> Result<Valu
                 "missing": missing,
             }))
         }
-        "rename" => {
+        SongsAction::Rename => {
             let id = single_id(&req.ids)?;
             let title = req
                 .title
@@ -121,7 +161,7 @@ pub(crate) async fn songs(client: &MusicClient, req: SongsParams) -> Result<Valu
                 .await?;
             Ok(json!({ "song": res.get("clip").map(clip_summary) }))
         }
-        "privacy" => {
+        SongsAction::Privacy => {
             let id = single_id(&req.ids)?;
             let privacy = req.privacy.as_deref().unwrap_or("");
             anyhow::ensure!(
@@ -137,7 +177,7 @@ pub(crate) async fn songs(client: &MusicClient, req: SongsParams) -> Result<Valu
                 .await?;
             Ok(json!({ "song": res.get("clip").map(clip_summary) }))
         }
-        "delete" => {
+        SongsAction::Delete => {
             let ids = req.ids.unwrap_or_default();
             anyhow::ensure!(!ids.is_empty(), "Action \"delete\" needs 'ids'");
             client
@@ -145,7 +185,6 @@ pub(crate) async fn songs(client: &MusicClient, req: SongsParams) -> Result<Valu
                 .await?;
             Ok(json!({ "deleted": ids }))
         }
-        other => anyhow::bail!("Unknown songs action: {}", other),
     }
 }
 
@@ -216,8 +255,8 @@ pub(crate) async fn sessions(client: &MusicClient, req: SessionsParams) -> Resul
             .filter(|s| !s.is_empty())
             .ok_or_else(|| anyhow::anyhow!("This action needs 'id'"))
     };
-    match req.action.as_deref().unwrap_or("list") {
-        "list" => {
+    match req.action {
+        SessionsAction::List => {
             let limit = req.limit.unwrap_or(30).clamp(1, 100);
             let offset = req.offset.unwrap_or(0);
             let res = client
@@ -229,7 +268,7 @@ pub(crate) async fn sessions(client: &MusicClient, req: SessionsParams) -> Resul
                 .unwrap_or_default();
             Ok(json!({ "count": list.len(), "offset": offset, "sessions": list }))
         }
-        "get" => {
+        SessionsAction::Get => {
             let conv = client.get(&format!("/conversations/{}", id()?)).await?;
             let messages = conv
                 .get("messages")
@@ -240,13 +279,13 @@ pub(crate) async fn sessions(client: &MusicClient, req: SessionsParams) -> Resul
             summary["transcript"] = json!(transcript(&messages));
             Ok(summary)
         }
-        "create" => {
+        SessionsAction::Create => {
             let res = client
                 .post("/conversation/create", json!({ "project_id": null }))
                 .await?;
             Ok(json!({ "id": res.get("conversation_id") }))
         }
-        "rename" => {
+        SessionsAction::Rename => {
             let title = req
                 .title
                 .as_deref()
@@ -262,13 +301,13 @@ pub(crate) async fn sessions(client: &MusicClient, req: SessionsParams) -> Resul
                 .await?;
             Ok(json!({ "id": id()?, "title": title }))
         }
-        "stop" => {
+        SessionsAction::Stop => {
             let res = client
                 .post(&format!("/conversations/{}/stop", id()?), json!({}))
                 .await?;
             Ok(json!({ "stopped": id()?, "response": res }))
         }
-        "delete" => {
+        SessionsAction::Delete => {
             let body = json!({
                 "delete_clips": req.delete_songs.unwrap_or(false),
                 "delete_spaces": req.delete_spaces.unwrap_or(false),
@@ -283,6 +322,5 @@ pub(crate) async fn sessions(client: &MusicClient, req: SessionsParams) -> Resul
                 .await?;
             Ok(json!({ "deleted": id()?, "options": body }))
         }
-        other => anyhow::bail!("Unknown sessions action: {}", other),
     }
 }

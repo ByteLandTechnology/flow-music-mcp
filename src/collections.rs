@@ -10,11 +10,38 @@ use serde_json::{Value, json};
 
 use crate::client::MusicClient;
 
+/// Operation of `music_playlists`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PlaylistsAction {
+    /// Lists the playlists of the account.
+    #[default]
+    List,
+    /// Lists the favorite playlists.
+    Favorites,
+    /// Reads one playlist and its songs.
+    Get,
+    /// Creates a playlist.
+    Create,
+    /// Changes the name or the description of a playlist.
+    #[serde(alias = "rename")]
+    Update,
+    /// Deletes a playlist.
+    Delete,
+    /// Adds songs to a playlist.
+    Add,
+    /// Removes songs from a playlist.
+    Remove,
+    /// Sets the full order of the songs of a playlist.
+    Reorder,
+}
+
 /// Parameters for `music_playlists`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct PlaylistsParams {
-    /// Action: "list" (default), "favorites", "get", "create", "update", "delete", "add", "remove", or "reorder".
-    pub(crate) action: Option<String>,
+    /// Playlist operation. The default is `list`.
+    #[serde(default)]
+    pub(crate) action: PlaylistsAction,
     /// Playlist ID for every action except "list", "favorites", and "create".
     pub(crate) id: Option<String>,
     /// Playlist name for "create" and "update".
@@ -29,11 +56,27 @@ pub(crate) struct PlaylistsParams {
     pub(crate) offset: Option<u32>,
 }
 
+/// Operation of `music_spaces`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SpacesAction {
+    /// Lists the Spaces of the account.
+    #[default]
+    List,
+    /// Reads one Space.
+    Get,
+    /// Changes the privacy of a Space.
+    Privacy,
+    /// Deletes a Space.
+    Delete,
+}
+
 /// Parameters for `music_spaces`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct SpacesParams {
-    /// Action: "list" (default), "get", "privacy", or "delete". Create a Space with music_chat.
-    pub(crate) action: Option<String>,
+    /// Space operation. The default is `list`. Create a Space with music_chat.
+    #[serde(default)]
+    pub(crate) action: SpacesAction,
     /// Space version ID (the "id" field of "list") for "get", "privacy", and "delete".
     pub(crate) id: Option<String>,
     /// New privacy for "privacy": "public", "unlisted", or "private".
@@ -75,22 +118,22 @@ fn clip_ids(req: &PlaylistsParams) -> Result<Vec<String>> {
 pub(crate) async fn playlists(client: &MusicClient, req: PlaylistsParams) -> Result<Value> {
     let limit = req.limit.unwrap_or(20).clamp(1, 100);
     let offset = req.offset.unwrap_or(0);
-    match req.action.as_deref().unwrap_or("list") {
-        action @ ("list" | "favorites") => {
+    match req.action {
+        action @ (PlaylistsAction::List | PlaylistsAction::Favorites) => {
             let uid = user_id(client).await?;
             let path = format!(
                 "/users/{uid}/playlists?favorites={}&public=false&offset={offset}&limit={limit}",
-                action == "favorites"
+                action == PlaylistsAction::Favorites
             );
             client.get(&path).await
         }
-        "get" => {
+        PlaylistsAction::Get => {
             let id = required(&req.id, "id")?;
             client
                 .get(&format!("/playlists/{id}?offset=0&limit=200"))
                 .await
         }
-        "create" => {
+        PlaylistsAction::Create => {
             let name = required(&req.name, "name")?;
             client
                 .post(
@@ -99,7 +142,7 @@ pub(crate) async fn playlists(client: &MusicClient, req: PlaylistsParams) -> Res
                 )
                 .await
         }
-        "update" | "rename" => {
+        PlaylistsAction::Update => {
             let id = required(&req.id, "id")?;
             let mut body = serde_json::Map::new();
             if let Some(name) = req.name.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -120,14 +163,14 @@ pub(crate) async fn playlists(client: &MusicClient, req: PlaylistsParams) -> Res
                 )
                 .await
         }
-        "delete" => {
+        PlaylistsAction::Delete => {
             let id = required(&req.id, "id")?;
             client
                 .api("DELETE", &format!("/playlists/{id}"), None)
                 .await?;
             Ok(json!({ "deleted": id }))
         }
-        "add" => {
+        PlaylistsAction::Add => {
             let id = required(&req.id, "id")?;
             let ids = clip_ids(&req)?;
             client
@@ -138,7 +181,7 @@ pub(crate) async fn playlists(client: &MusicClient, req: PlaylistsParams) -> Res
                 .await?;
             Ok(json!({ "playlist_id": id, "added": ids }))
         }
-        "remove" => {
+        PlaylistsAction::Remove => {
             let id = required(&req.id, "id")?;
             let ids = clip_ids(&req)?;
             client
@@ -150,7 +193,7 @@ pub(crate) async fn playlists(client: &MusicClient, req: PlaylistsParams) -> Res
                 .await?;
             Ok(json!({ "playlist_id": id, "removed": ids }))
         }
-        "reorder" => {
+        PlaylistsAction::Reorder => {
             let id = required(&req.id, "id")?;
             let ids = clip_ids(&req)?;
             client
@@ -161,7 +204,6 @@ pub(crate) async fn playlists(client: &MusicClient, req: PlaylistsParams) -> Res
                 .await?;
             Ok(json!({ "playlist_id": id, "order": ids }))
         }
-        other => anyhow::bail!("Unknown playlists action: {}", other),
     }
 }
 
@@ -188,8 +230,8 @@ fn space_summary(space: &Value, include_files: bool) -> Value {
 /// Runs a `music_spaces` action.
 pub(crate) async fn spaces(client: &MusicClient, req: SpacesParams) -> Result<Value> {
     let include_files = req.include_files.unwrap_or(false);
-    match req.action.as_deref().unwrap_or("list") {
-        "list" => {
+    match req.action {
+        SpacesAction::List => {
             let limit = req.limit.unwrap_or(20).clamp(1, 100);
             let offset = req.offset.unwrap_or(0);
             let res = client
@@ -202,13 +244,13 @@ pub(crate) async fn spaces(client: &MusicClient, req: SpacesParams) -> Result<Va
                 .unwrap_or_default();
             Ok(json!({ "count": list.len(), "offset": offset, "spaces": list }))
         }
-        "get" => {
+        SpacesAction::Get => {
             let id = required(&req.id, "id")?;
             let res = client.get(&format!("/space/{id}")).await?;
             let space = res.get("data").unwrap_or(&res);
             Ok(space_summary(space, include_files))
         }
-        "privacy" => {
+        SpacesAction::Privacy => {
             let id = required(&req.id, "id")?;
             let privacy = required(&req.privacy, "privacy")?;
             anyhow::ensure!(
@@ -228,7 +270,7 @@ pub(crate) async fn spaces(client: &MusicClient, req: SpacesParams) -> Result<Va
                 include_files,
             ))
         }
-        "delete" => {
+        SpacesAction::Delete => {
             let id = required(&req.id, "id")?;
             // The DELETE path takes the Space ID, not the version ID, so read it first.
             let res = client.get(&format!("/space/{id}")).await?;
@@ -242,6 +284,5 @@ pub(crate) async fn spaces(client: &MusicClient, req: SpacesParams) -> Result<Va
                 .await?;
             Ok(json!({ "deleted": id, "space_id": space_id }))
         }
-        other => anyhow::bail!("Unknown spaces action: {}", other),
     }
 }

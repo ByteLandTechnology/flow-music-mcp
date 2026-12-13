@@ -29,11 +29,34 @@ pub(crate) struct Region {
     pub(crate) end_s: f64,
 }
 
+/// Operation of `music_edit`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EditAction {
+    /// Makes the song longer.
+    Extend,
+    /// Makes one or more regions of the song again.
+    Replace,
+    /// Makes a cover of the song.
+    Cover,
+}
+
+impl EditAction {
+    /// Returns the value of the action in the tool input.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Extend => "extend",
+            Self::Replace => "replace",
+            Self::Cover => "cover",
+        }
+    }
+}
+
 /// Parameters for `music_edit`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct EditParams {
-    /// Edit action: "extend", "replace", or "cover".
-    pub(crate) action: String,
+    /// Edit operation.
+    pub(crate) action: EditAction,
     /// Source clip ID.
     pub(crate) clip_id: String,
     /// Instruction for the edit, for example "add a guitar solo". Default: a generic instruction for the action.
@@ -73,14 +96,10 @@ pub(crate) struct StemsParams {
 
 /// Builds the edit node of the recipe for `req`.
 fn edit_node(req: &EditParams) -> Result<Value> {
-    let (node_type, default_instruction) = match req.action.as_str() {
-        "extend" => ("ExtendSection", "Extend audio"),
-        "replace" => ("ReplaceSection", "Replace section"),
-        "cover" => ("CoverSong", "Cover song"),
-        other => anyhow::bail!(
-            "Unknown edit action '{}'. Use extend, replace, or cover.",
-            other
-        ),
+    let (node_type, default_instruction) = match req.action {
+        EditAction::Extend => ("ExtendSection", "Extend audio"),
+        EditAction::Replace => ("ReplaceSection", "Replace section"),
+        EditAction::Cover => ("CoverSong", "Cover song"),
     };
     let instruction = req
         .instruction
@@ -94,14 +113,14 @@ fn edit_node(req: &EditParams) -> Result<Value> {
     node.insert("output_ids".to_string(), json!(["processing"]));
     node.insert("instruction".to_string(), json!(instruction));
     node.insert("seed".to_string(), json!(req.seed));
-    match req.action.as_str() {
-        "extend" => {
+    match req.action {
+        EditAction::Extend => {
             let extend_s = req.extend_s.unwrap_or(30.0);
             anyhow::ensure!(extend_s > 0.0, "extend_s must be greater than 0");
             node.insert("extend_s".to_string(), json!(extend_s));
             node.insert("extend_from_s".to_string(), json!(req.extend_from_s));
         }
-        "replace" => {
+        EditAction::Replace => {
             let regions = req.regions.clone().unwrap_or_default();
             anyhow::ensure!(
                 !regions.is_empty(),
@@ -115,7 +134,7 @@ fn edit_node(req: &EditParams) -> Result<Value> {
             }
             node.insert("masks".to_string(), json!(regions));
         }
-        _ => {
+        EditAction::Cover => {
             let strength = req.strength.unwrap_or(DEFAULT_COVER_STRENGTH);
             anyhow::ensure!(
                 (0.0..=1.0).contains(&strength),
@@ -171,7 +190,7 @@ pub(crate) async fn run_edit(
         .filter(|t| !t.is_empty())
     {
         Some(t) => t.to_string(),
-        None => format!("{} ({})", source.title, req.action),
+        None => format!("{} ({})", source.title, req.action.name()),
     };
     let instruction = node.get("instruction").cloned().unwrap_or(Value::Null);
     let recipe = json!({
