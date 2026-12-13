@@ -13,6 +13,13 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 use tokio::sync::{Mutex, oneshot};
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+
+/// Maximum size of one CDP message and of one frame.
+///
+/// The default frame limit of the WebSocket library is 16 MiB. A larger CDP reply closes
+/// the connection then. This limit keeps one reply of a usual size in one frame.
+const CDP_MESSAGE_LIMIT: usize = 64 * 1024 * 1024;
 
 /// Error object returned inside a CDP JSON-RPC response frame.
 #[derive(Debug, Deserialize)]
@@ -168,7 +175,15 @@ impl CdpConnection {
     async fn connect_raw(ws_url: &str) -> Result<Self> {
         let (ws_stream, _) = tokio::time::timeout(
             Duration::from_secs(10),
-            tokio_tungstenite::connect_async(ws_url),
+            tokio_tungstenite::connect_async_with_config(
+                ws_url,
+                Some(
+                    WebSocketConfig::default()
+                        .max_message_size(Some(CDP_MESSAGE_LIMIT))
+                        .max_frame_size(Some(CDP_MESSAGE_LIMIT)),
+                ),
+                false,
+            ),
         )
         .await
         .with_context(|| format!("Timed out connecting to Chrome CDP WebSocket at {}", ws_url))?
