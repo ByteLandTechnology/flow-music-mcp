@@ -5,11 +5,18 @@
 //
 // One CDP reply above 16 MiB closes the host connection. Thus the page keeps the response
 // stream and gives the host one bounded chunk for each call.
+//
+// The page replaces `fetch` with a function that records each request. The response body of
+// that function is not a byte stream, and a BYOB reader fails on it. Thus this module uses the
+// default reader, which operates on the two types of stream, and keeps the bytes that do not
+// go into one chunk.
 
 import { API_BASE, authHeader } from "./api";
 
 /** Maximum bytes in one decoded chunk. */
 const CHUNK_BYTES = 262_144;
+/** Maximum time that one call collects stream parts before it returns a chunk that is not full. */
+const FILL_MS = 2_000;
 /** Maximum number of open or opening transfers. */
 const MAX_READERS = 2;
 /** Maximum time until the response headers arrive. The server can convert the file first. */
@@ -47,8 +54,14 @@ export interface BinaryChunk {
 interface BinaryReader {
   /** Cancels the network request. */
   controller: AbortController;
-  /** Byte reader that fills a buffer of the caller. */
-  reader: ReadableStreamBYOBReader;
+  /** Default reader. The stream selects the size of each part. */
+  reader: ReadableStreamDefaultReader<Uint8Array>;
+  /** Bytes of the stream that the host did not receive yet. */
+  pending: Uint8Array[];
+  /** Number of bytes in `pending`. */
+  buffered: number;
+  /** True when the stream has no more parts. */
+  ended: boolean;
   /** Byte limit of the transfer. */
   limit: number;
   /** Bytes that the host received. */
@@ -124,7 +137,10 @@ export async function beginBinaryRead(path: string, limit: number): Promise<Bina
     const id = crypto.randomUUID();
     const state: BinaryReader = {
       controller,
-      reader: resp.body.getReader({ mode: "byob" }),
+      reader: resp.body.getReader(),
+      pending: [],
+      buffered: 0,
+      ended: false,
       limit,
       size: 0,
       deadline: Date.now() + TOTAL_MS,
@@ -143,6 +159,44 @@ export async function beginBinaryRead(path: string, limit: number): Promise<Bina
   }
 }
 
+/** Reads stream parts into `state` until one chunk is full, the stream ends, or `FILL_MS` go by. */
+async function fillPending(id: string, state: BinaryReader): Promise<void> {
+  const fillEnd = Date.now() + FILL_MS;
+  while (!state.ended && state.buffered < CHUNK_BYTES) {
+    if (state.buffered > 0 && Date.now() >= fillEnd) return;
+    const { value, done } = await state.reader.read();
+    state.controller.signal.throwIfAborted();
+    if (done) {
+      state.ended = true;
+      return;
+    }
+    if (value.byteLength === 0) continue;
+    state.pending.push(value);
+    state.buffered += value.byteLength;
+    if (state.size + state.buffered > state.limit) {
+      throw new Error("download_limit: The file exceeds the byte limit");
+    }
+    touch(id, state);
+  }
+}
+
+/** Removes at most `CHUNK_BYTES` from the start of the bytes that `state` keeps. */
+function takeChunk(state: BinaryReader): Uint8Array {
+  const bytes = new Uint8Array(Math.min(CHUNK_BYTES, state.buffered));
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    const part = state.pending[0];
+    if (!part) break;
+    const count = Math.min(part.byteLength, bytes.byteLength - offset);
+    bytes.set(part.subarray(0, count), offset);
+    offset += count;
+    if (count === part.byteLength) state.pending.shift();
+    else state.pending[0] = part.subarray(count);
+  }
+  state.buffered -= offset;
+  return bytes.subarray(0, offset);
+}
+
 /** Reads at most 256 KiB of the transfer `id`. */
 export async function readBinaryChunk(id: string): Promise<BinaryChunk> {
   const state = readers.get(id);
@@ -153,13 +207,10 @@ export async function readBinaryChunk(id: string): Promise<BinaryChunk> {
   try {
     state.controller.signal.throwIfAborted();
     if (Date.now() >= state.deadline) throw new Error("The transfer exceeded its time limit");
-    const { value, done } = await state.reader.read(new Uint8Array(CHUNK_BYTES));
-    state.controller.signal.throwIfAborted();
-    const bytes = value ?? new Uint8Array();
+    await fillPending(id, state);
+    const bytes = takeChunk(state);
+    const done = state.ended && state.buffered === 0;
     state.size += bytes.byteLength;
-    if (state.size > state.limit) {
-      throw new Error("download_limit: The file exceeds the byte limit");
-    }
     const parts: string[] = [];
     for (let offset = 0; offset < bytes.byteLength; offset += 0x4000) {
       parts.push(String.fromCharCode(...bytes.subarray(offset, offset + 0x4000)));
