@@ -26,13 +26,16 @@ The exit status is `0` when the subcommand runs to completion and no `doctor` ch
 
 ### Check for front-end drift
 
-Google Flow Music has no public API. The tools call the internal API of the web application, and a front-end update can rename a route or change a response. Three checks find such a change. None of them starts a job or spends credits.
+Google Flow Music has no public API. The tools call the internal API of the web application, and a front-end update can rename a route or change a response. Four checks find such a change. None of them starts a job or spends credits.
 
 | Check | Command | Sign-in | What it checks |
 | :--- | :--- | :--- | :--- |
 | Route list | `cargo xtask api-routes` | Not necessary, offline | `API_ROUTES` in `src/contract.rs` is equal to the API routes that `src/` and `ts/` call. `cargo xtask check` and `cargo xtask ci` include this check. |
 | `api-routes` | `flow-music-mcp doctor` | Not necessary | The page sends one GET request without credentials to each route in `API_ROUTES`. The check fails when a route answers with the same HTTP status as a route that does not exist. For a route with an ID, that status can also mean that no record has the probe ID, so the check reports the route as not confirmed and does not fail. |
 | `api-fields` | `flow-music-mcp doctor` | Necessary | The page reads the account, the credits, the plan, the first page of each list, one song, and one session. The check fails when a request fails or when a response field that the code reads is missing or has a different type. For the song, this includes the `duration.status` field, and the `audio_url` field when the status is `completed`, because jobs wait for these fields. |
+| `api-model` | `flow-music-mcp doctor` | Necessary | The page reads the model list (`GET /__api/models`). The check fails when the list does not hold the model name that each Producer request sends (`SELECTED_MODEL` in `src/producer.rs`). It reports `warn` when the page has a different default model, or when the response shows no model names. |
+
+No check reads these values, because the site has no request that returns them: the other fields of the client context in `src/producer.rs`, the namespace of the lyrics identifiers in `src/generation.rs`, and the credit estimate of a "music" video in `src/chat.rs`. Compare them with the page scripts when a job fails after a front-end update.
 
 Stop your MCP client before you run `doctor`, because two `flow-music-mcp` processes cannot use one data directory. Each failed check names the route or the field. To repair a failure, find the new route or field in the network panel of the browser developer tools on `https://www.flowmusic.app`, change the code and `src/contract.rs`, and run the checks again.
 

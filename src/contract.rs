@@ -16,6 +16,7 @@ use std::time::Duration;
 use crate::cli::check;
 use crate::client::MusicClient;
 use crate::engine::ChromeEngine;
+use crate::producer::{SELECTED_MODEL, model_list};
 
 /// Every internal API route that the code calls, below the `/__api` base.
 ///
@@ -37,6 +38,7 @@ pub(crate) const API_ROUTES: &[&str] = &[
     "/download/audio/{}",
     "/image/upload",
     "/messages/{}/stream",
+    "/models",
     "/music-video/get/{}",
     "/music-video/{}",
     "/music-video/{}/status",
@@ -496,4 +498,83 @@ pub(crate) async fn check_fields(engine: &Arc<ChromeEngine>) -> Value {
             report.failures.join("; ")
         ),
     )
+}
+
+/// Collects the name and the default mark of each model record in `value`.
+///
+/// A model record is an object with a `public_name` string. The page sends this name as the
+/// selected model. The search reads nested objects and arrays, because the response layout
+/// is not a part of the contract.
+fn collect_models(value: &Value, found: &mut Vec<(String, bool)>) {
+    match value {
+        Value::Object(record) => {
+            if let Some(name) = record.get("public_name").and_then(Value::as_str) {
+                let is_default = record.get("is_default").and_then(Value::as_bool) == Some(true);
+                found.push((name.to_string(), is_default));
+                return;
+            }
+            for child in record.values() {
+                collect_models(child, found);
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                collect_models(child, found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Compares the model name that each Producer request sends with the model list of the live site.
+///
+/// The check reads the model list with the session of the signed-in user. It changes no record
+/// and starts no job. It fails when the list does not hold `SELECTED_MODEL`, and it warns when
+/// the page has a different default model.
+pub(crate) async fn check_model(engine: &Arc<ChromeEngine>) -> Value {
+    const NAME: &str = "api-model";
+    let client = MusicClient::new(Arc::clone(engine));
+    let body = match model_list(&client).await {
+        Ok(body) => body,
+        Err(e) => return check(NAME, "fail", format!("GET /models: {e:#}")),
+    };
+    let mut models = Vec::new();
+    collect_models(&body, &mut models);
+    if models.is_empty() {
+        return check(
+            NAME,
+            "warn",
+            format!(
+                "GET /models shows no record with a `public_name`; the check cannot find the model '{SELECTED_MODEL}'"
+            ),
+        );
+    }
+    let names = models
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    if !models.iter().any(|(name, _)| name == SELECTED_MODEL) {
+        return check(
+            NAME,
+            "fail",
+            format!(
+                "The model list does not hold '{SELECTED_MODEL}', the model that each Producer request names; models: {names}"
+            ),
+        );
+    }
+    match models.iter().find(|(_, is_default)| *is_default) {
+        Some((default, _)) if default != SELECTED_MODEL => check(
+            NAME,
+            "warn",
+            format!(
+                "The default model of the page is '{default}'; Producer requests name '{SELECTED_MODEL}'; models: {names}"
+            ),
+        ),
+        _ => check(
+            NAME,
+            "ok",
+            format!("The model list holds '{SELECTED_MODEL}'; models: {names}"),
+        ),
+    }
 }

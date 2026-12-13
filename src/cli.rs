@@ -27,7 +27,7 @@ use crate::service::MusicService;
 const MAX_PAUSE_SECS: f64 = 86_400.0;
 
 /// Names of the `doctor` checks that need a headless Chrome session, in report order.
-const LIVE_CHECKS: &[&str] = &["sign-in", "api-routes", "api-fields"];
+const LIVE_CHECKS: &[&str] = &["sign-in", "api-routes", "api-fields", "api-model"];
 
 /// Time limit for `<chrome> --version` during `doctor`.
 const CHROME_VERSION_TIMEOUT: Duration = Duration::from_secs(10);
@@ -393,7 +393,7 @@ fn skipped_live_checks(detail: &str) -> Vec<Value> {
 
 /// Checks the sign-in status and the front-end contract in one headless Chrome session.
 ///
-/// The `api-routes` check needs no sign-in. The `api-fields` check runs only with a session.
+/// The `api-routes` check needs no sign-in. The `api-fields` and `api-model` checks run only with a session.
 async fn check_live(locked: bool) -> Vec<Value> {
     if !locked {
         return skipped_live_checks(
@@ -418,16 +418,26 @@ async fn check_live(locked: bool) -> Vec<Value> {
             ),
         };
         let routes = contract::check_routes(&engine).await;
-        let fields = if signed_in {
-            contract::check_fields(&engine).await
+        let (fields, model) = if signed_in {
+            (
+                contract::check_fields(&engine).await,
+                contract::check_model(&engine).await,
+            )
         } else {
-            check(
-                "api-fields",
-                "skip",
-                "Not signed in; the response field check needs a session",
+            (
+                check(
+                    "api-fields",
+                    "skip",
+                    "Not signed in; the response field check needs a session",
+                ),
+                check(
+                    "api-model",
+                    "skip",
+                    "Not signed in; the model check needs a session",
+                ),
             )
         };
-        Ok(vec![sign_in, routes, fields])
+        Ok(vec![sign_in, routes, fields, model])
     })
     .await;
     match result {

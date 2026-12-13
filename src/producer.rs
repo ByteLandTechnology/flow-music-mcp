@@ -33,6 +33,13 @@ const TOOL_TIMEOUT: Duration = Duration::from_secs(600);
 /// Model name that the page sends as the selected model.
 pub(crate) const SELECTED_MODEL: &str = "Lyria 3.5";
 
+/// Reads the model list that the page shows in its model selector.
+///
+/// `doctor` compares the list with `SELECTED_MODEL`. No tool uses the list.
+pub(crate) async fn model_list(client: &MusicClient) -> Result<Value> {
+    client.get("/models").await
+}
+
 /// Reads one slice of a job stream and retries transient failures.
 ///
 /// The server keeps the stream, and `last_id` resumes it, thus a retry loses no events.
