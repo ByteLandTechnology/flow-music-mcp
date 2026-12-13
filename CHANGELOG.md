@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.4.0](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.3.0...v1.4.0) (2026-12-13)
+
+
+### Features
+
+* check the model name against the live model list ([e8572ee](https://github.com/ByteLandTechnology/flow-music-mcp/commit/e8572ee302140d41b9ea8221b7ef41b8b2f3d89c))
+
+
+### Bug Fixes
+
+* **flow:** accept a CDP reply of up to 64 MiB ([dc91c6d](https://github.com/ByteLandTechnology/flow-music-mcp/commit/dc91c6d67f4f933c46d08331e0c69b5e3815741a))
+* **flow:** check the download format before a job starts ([b24e2c9](https://github.com/ByteLandTechnology/flow-music-mcp/commit/b24e2c9e0ccd5c6fb1875ba23d24d40ec5c0f375))
+* **flow:** download API files in chunks ([cf71b35](https://github.com/ByteLandTechnology/flow-music-mcp/commit/cf71b351f99bb59d145552f68f6b805cfa90b3fb))
+* **flow:** keep the queue worker alive after a job panic ([74e8ed6](https://github.com/ByteLandTechnology/flow-music-mcp/commit/74e8ed6209ec9a8a75d836ddc372b6ceb0818de1))
+* **flow:** limit each download read, not the full transfer ([1df706b](https://github.com/ByteLandTechnology/flow-music-mcp/commit/1df706bbcf80a0e79802b661449507d56b5f32a4))
+* **flow:** read API files with the default stream reader ([1637dd3](https://github.com/ByteLandTechnology/flow-music-mcp/commit/1637dd3334ecc60be994522750ba8c832335ffad))
+* **flow:** report a page load that fails ([5ece3b3](https://github.com/ByteLandTechnology/flow-music-mcp/commit/5ece3b39794add3785208c69114cec01246e2e23))
+* **flow:** report failures that the code ignored ([fc0f262](https://github.com/ByteLandTechnology/flow-music-mcp/commit/fc0f2625a81907349187b96d87122635167ec1a4))
+* **flow:** show the full cause of each tool error ([0f76d31](https://github.com/ByteLandTechnology/flow-music-mcp/commit/0f76d31bf413e4b46868005317fc70b596ff867f))
+* give the pending answer when the inline time limit ends ([25a18f6](https://github.com/ByteLandTechnology/flow-music-mcp/commit/25a18f603778ffec381f1cccb3767e3d61b52465))
+* keep a result that arrives at the inline time limit ([45d1e04](https://github.com/ByteLandTechnology/flow-music-mcp/commit/45d1e047833fc65968b8458e0fdfd7b26d7d590d))
+* keep the result of a tool call that continues ([04ea0a0](https://github.com/ByteLandTechnology/flow-music-mcp/commit/04ea0a022bd515aec03935f7931dc6aac50b6c93))
+* use the system proxy for direct downloads ([b0f050d](https://github.com/ByteLandTechnology/flow-music-mcp/commit/b0f050d1913caf47f9ee785b1375cca01bc19ae0))
+
 ## [1.3.0](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.2.1...v1.3.0) (2026-12-10)
 
 
