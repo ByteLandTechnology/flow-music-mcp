@@ -75,7 +75,7 @@ pub(crate) enum LyricsAction {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct LyricsParams {
     /// Lyrics operation. The default is `write`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::mcp::null_as_default")]
     pub(crate) action: LyricsAction,
     /// Instruction for the lyrics writer.
     pub(crate) prompt: String,

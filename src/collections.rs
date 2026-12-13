@@ -40,7 +40,7 @@ pub(crate) enum PlaylistsAction {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct PlaylistsParams {
     /// Playlist operation. The default is `list`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::mcp::null_as_default")]
     pub(crate) action: PlaylistsAction,
     /// Playlist ID for every action except "list", "favorites", and "create".
     pub(crate) id: Option<String>,
@@ -75,7 +75,7 @@ pub(crate) enum SpacesAction {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct SpacesParams {
     /// Space operation. The default is `list`. Create a Space with music_chat.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::mcp::null_as_default")]
     pub(crate) action: SpacesAction,
     /// Space version ID (the "id" field of "list") for "get", "privacy", and "delete".
     pub(crate) id: Option<String>,

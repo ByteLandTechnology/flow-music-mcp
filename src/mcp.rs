@@ -15,7 +15,7 @@ use rmcp::{
     service::{RequestContext, RoleServer},
     tool, tool_handler, tool_router,
 };
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
 use std::future::Future;
 use std::sync::Arc;
@@ -435,4 +435,16 @@ impl ServerHandler for MusicMcpServer {
             Err(ResourceReadError::Internal(msg)) => Err(ErrorData::internal_error(msg, None)),
         }
     }
+}
+
+/// Reads a JSON `null` as the default value of the type.
+///
+/// Some MCP clients send `null` for an optional argument. The `action` of a tool is an
+/// enum, and the plain enum reader refuses `null`. The schema does not change.
+pub(crate) fn null_as_default<'de, D, T>(deserializer: D) -> std::result::Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }

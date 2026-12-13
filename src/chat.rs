@@ -68,7 +68,7 @@ pub(crate) enum VideoAction {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct VideoParams {
     /// Video operation. The default is `list`. `create` is queued and spends credits.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::mcp::null_as_default")]
     pub(crate) action: VideoAction,
     /// Music video ID for "get", "status", and "delete".
     pub(crate) id: Option<String>,
