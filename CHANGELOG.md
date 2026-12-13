@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.4.0...v1.4.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **flow:** accept a null action in the tools that read it as an enum ([5dff942](https://github.com/ByteLandTechnology/flow-music-mcp/commit/5dff9428f3acc7e3e64db5f4804b5e4d79325a6c))
+
 ## [1.4.0](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.3.0...v1.4.0) (2026-12-13)
 
 
