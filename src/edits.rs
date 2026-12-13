@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::client::MusicClient;
 use crate::db::MusicDb;
-use crate::generation::{TOOL_TIMEOUT, finish_clips};
+use crate::generation::finish_clips;
 use crate::producer::{ToolRequest, clip_ids_in, run_tool};
 use crate::queue::{JobResult, ProgressCallback};
 
@@ -192,13 +192,11 @@ pub(crate) async fn run_edit(
         .to_string();
     let outcome = run_tool(
         client,
-        ToolRequest {
-            tool_name: "audio__render_edit",
-            args: json!({ "recipe_id": recipe_id, "title": title, "image_id": null }),
-            conversation_id: session_id.as_deref(),
-            lyrics_map: Map::new(),
-            timeout: TOOL_TIMEOUT,
-        },
+        ToolRequest::new(
+            "audio__render_edit",
+            json!({ "recipe_id": recipe_id, "title": title, "image_id": null }),
+            session_id.as_deref(),
+        ),
         &progress,
     )
     .await?;
@@ -227,13 +225,11 @@ pub(crate) async fn run_stems(
     };
     let outcome = run_tool(
         client,
-        ToolRequest {
-            tool_name: "audio__split_stems",
-            args: json!({ "clip_id": req.clip_id }),
-            conversation_id: session_id.as_deref(),
-            lyrics_map: Map::new(),
-            timeout: TOOL_TIMEOUT,
-        },
+        ToolRequest::new(
+            "audio__split_stems",
+            json!({ "clip_id": req.clip_id }),
+            session_id.as_deref(),
+        ),
         &progress,
     )
     .await?;

@@ -27,6 +27,12 @@ pub(crate) const READ_ATTEMPTS: u32 = 4;
 /// Pause between attempts of a failed stream read or clip poll.
 pub(crate) const READ_RETRY_PAUSE: Duration = Duration::from_secs(3);
 
+/// Maximum time for a Producer tool call to return.
+const TOOL_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// Model name that the page sends as the selected model.
+pub(crate) const SELECTED_MODEL: &str = "Lyria 3.5";
+
 /// Reads one slice of a job stream and retries transient failures.
 ///
 /// The server keeps the stream, and `last_id` resumes it, thus a retry loses no events.
@@ -63,8 +69,18 @@ pub(crate) struct ToolRequest<'a> {
     pub(crate) conversation_id: Option<&'a str>,
     /// Lyrics text keyed by lyrics ID, sent in the client context.
     pub(crate) lyrics_map: Map<String, Value>,
-    /// Maximum time to wait for the tool return.
-    pub(crate) timeout: Duration,
+}
+
+impl<'a> ToolRequest<'a> {
+    /// Creates a request for `tool_name` with `args` and no lyrics.
+    pub(crate) fn new(tool_name: &'a str, args: Value, conversation_id: Option<&'a str>) -> Self {
+        Self {
+            tool_name,
+            args,
+            conversation_id,
+            lyrics_map: Map::new(),
+        }
+    }
 }
 
 /// Result of a finished Producer tool call.
@@ -95,7 +111,7 @@ pub(crate) struct ChatOutcome {
 fn client_context(lyrics_map: Map<String, Value>) -> Value {
     json!({
         "song_queue": [],
-        "selected_model": "Lyria 3.5",
+        "selected_model": SELECTED_MODEL,
         "lyrics_id_map": lyrics_map,
         "ghostwriter_version": "standard",
         "onboarding_variant": null,
@@ -184,7 +200,7 @@ pub(crate) async fn run_tool(
         .to_string();
     progress(JobEvent::Progress(format!("{} started", req.tool_name)));
 
-    let deadline = Instant::now() + req.timeout;
+    let deadline = Instant::now() + TOOL_TIMEOUT;
     let mut last_id = "0".to_string();
     let mut conversation_id = req.conversation_id.map(str::to_string);
     loop {

@@ -86,13 +86,18 @@ fn check_api_path(path: &str) -> Result<()> {
     Ok(())
 }
 
-/// Returns a non-empty string field of `value`.
-fn str_field(value: &Value, key: &str) -> Option<String> {
+/// Returns the non-empty string at JSON `pointer` in `value`.
+pub(crate) fn str_at(value: &Value, pointer: &str) -> Option<String> {
     value
-        .get(key)
+        .pointer(pointer)
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
+}
+
+/// Returns the HTTP status that the page runtime reports in `res`, or 0.
+fn http_status(res: &Value) -> u64 {
+    res.get("status").and_then(Value::as_u64).unwrap_or(0)
 }
 
 /// Formats a short error text from an API error body.
@@ -130,7 +135,7 @@ impl MusicClient {
                 .engine
                 .call_runtime(method, args.clone(), timeout)
                 .await?;
-            let status = res.get("status").and_then(Value::as_u64).unwrap_or(0);
+            let status = http_status(&res);
             let error = res.get("error").and_then(Value::as_str).unwrap_or("");
             if error == "signed_out" {
                 anyhow::bail!(NOT_SIGNED_IN);
@@ -153,7 +158,7 @@ impl MusicClient {
         check_api_path(path)?;
         let args = json!([method, path, body.unwrap_or(Value::Null)]);
         let res = self.call("api", args, Duration::from_secs(60)).await?;
-        let status = res.get("status").and_then(Value::as_u64).unwrap_or(0);
+        let status = http_status(&res);
         let body = res.get("body").cloned().unwrap_or(Value::Null);
         if !(200..300).contains(&status) {
             anyhow::bail!(
@@ -189,7 +194,7 @@ impl MusicClient {
         let args = json!([job_id, last_id, max_ms, tool_progress]);
         let timeout = Duration::from_millis(max_ms + 30_000);
         let res = self.call("readStream", args, timeout).await?;
-        let status = res.get("status").and_then(Value::as_u64).unwrap_or(0);
+        let status = http_status(&res);
         if status >= 400 {
             anyhow::bail!("Job stream {} returned HTTP {}", job_id, status);
         }
@@ -199,7 +204,7 @@ impl MusicClient {
             .map(|list| {
                 list.iter()
                     .map(|e| StreamEvent {
-                        event: str_field(e, "event").unwrap_or_else(|| "message".to_string()),
+                        event: str_at(e, "/event").unwrap_or_else(|| "message".to_string()),
                         data: e.get("data").cloned().unwrap_or(Value::Null),
                     })
                     .collect()
@@ -207,7 +212,7 @@ impl MusicClient {
             .unwrap_or_default();
         Ok(StreamChunk {
             events,
-            last_id: str_field(&res, "lastId").unwrap_or_else(|| last_id.to_string()),
+            last_id: str_at(&res, "/lastId").unwrap_or_else(|| last_id.to_string()),
             done: res.get("done").and_then(Value::as_bool).unwrap_or(false),
         })
     }
@@ -232,7 +237,7 @@ impl MusicClient {
             fields
         ]);
         let res = self.call("upload", args, Duration::from_secs(300)).await?;
-        let status = res.get("status").and_then(Value::as_u64).unwrap_or(0);
+        let status = http_status(&res);
         let body = res.get("body").cloned().unwrap_or(Value::Null);
         if !(200..300).contains(&status) {
             anyhow::bail!(
@@ -251,14 +256,14 @@ impl MusicClient {
         let res = self
             .call("fetchBinary", json!([path]), Duration::from_secs(300))
             .await?;
-        let status = res.get("status").and_then(Value::as_u64).unwrap_or(0);
+        let status = http_status(&res);
         if !(200..300).contains(&status) {
             anyhow::bail!("Download from {} returned HTTP {}", path, status);
         }
         let bytes = BASE64.decode(res.get("base64").and_then(Value::as_str).unwrap_or(""))?;
         Ok(BinaryResponse {
-            content_type: str_field(&res, "contentType"),
-            disposition: str_field(&res, "contentDisposition"),
+            content_type: str_at(&res, "/contentType"),
+            disposition: str_at(&res, "/contentDisposition"),
             bytes,
         })
     }
