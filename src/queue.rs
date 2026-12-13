@@ -11,11 +11,13 @@
 //! [`crate::config::pause_bounds_ms`].
 
 use anyhow::Result;
+use futures_util::FutureExt;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
+use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -256,6 +258,29 @@ pub(crate) type JobRunner = Arc<
         + Send
         + Sync,
 >;
+
+/// Runs `job` and turns a panic into a job error.
+///
+/// One worker task runs all jobs. Without this guard, a panic in one job stops the worker,
+/// and all later jobs stay in the queue.
+async fn run_guarded<F>(job: F) -> Result<JobResult>
+where
+    F: Future<Output = Result<JobResult>>,
+{
+    match AssertUnwindSafe(job).catch_unwind().await {
+        Ok(result) => result,
+        Err(payload) => {
+            let message = payload
+                .downcast_ref::<&str>()
+                .copied()
+                .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+                .unwrap_or("no message");
+            Err(anyhow::anyhow!(
+                "internal_error: The job stopped on a panic: {message}"
+            ))
+        }
+    }
+}
 
 /// Returns the current system time in Unix epoch milliseconds.
 fn now_ms() -> u64 {
@@ -559,7 +584,9 @@ impl JobQueue {
                 let _ = prog_tx.send(event);
             });
 
-            let mut fut = (self.runner)(params, progress_cb);
+            let mut fut = Box::pin(run_guarded(async {
+                (self.runner)(params, progress_cb).await
+            }));
             let mut prog_open = true;
             let run_outcome = loop {
                 tokio::select! {
