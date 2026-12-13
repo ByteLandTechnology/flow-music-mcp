@@ -232,10 +232,25 @@ impl ChromeEngine {
             .ok_or_else(|| anyhow::anyhow!("Chrome page target unavailable"))
     }
 
+    /// Fails when the result of `Page.navigate` reports a load error.
+    ///
+    /// Chrome reports `net::ERR_ABORTED` when a redirect or a second navigation replaces
+    /// the load. That result is not a failure. Without this check, a failed load looks
+    /// like a page that is not signed in.
+    fn check_navigation(result: &Value, url: &str) -> Result<()> {
+        match result.get("errorText").and_then(Value::as_str) {
+            Some(error) if error != "net::ERR_ABORTED" => anyhow::bail!(
+                "navigation_failed: Chrome could not open {url}: {error}. Check the network connection."
+            ),
+            _ => Ok(()),
+        }
+    }
+
     /// Navigates the active page to `url` and waits until the document becomes interactive.
     pub(crate) async fn navigate(&self, url: &str) -> Result<()> {
         let cdp = self.active_cdp().await?;
-        cdp.call("Page.navigate", json!({ "url": url })).await?;
+        let result = cdp.call("Page.navigate", json!({ "url": url })).await?;
+        Self::check_navigation(&result, url)?;
         for _ in 0..80 {
             tokio::time::sleep(Duration::from_millis(250)).await;
             let state = eval_runtime(&cdp, "document.readyState", false, Duration::from_secs(5))
