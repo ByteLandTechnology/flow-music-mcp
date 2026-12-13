@@ -19,7 +19,7 @@ use crate::db::{DownloadRecord, MusicDb, NewDownloadRecord};
 use crate::media_files::{
     MediaKind, disambiguate_dest, natural_filename, resolve_stored_path, validate_downloaded_file,
 };
-use crate::platform::create_private_dir_all;
+use crate::platform::{create_private_dir_all, open_private_file};
 
 /// Location of the bytes of one download.
 #[derive(Debug, Clone)]
@@ -99,7 +99,7 @@ async fn stream_public(client: &MusicClient, url: &str, temp_path: &Path) -> Res
     }
     let content_type = header_value(&resp, reqwest::header::CONTENT_TYPE);
     let disposition = header_value(&resp, reqwest::header::CONTENT_DISPOSITION);
-    let file = tokio::fs::File::create(temp_path).await?;
+    let file = tokio::fs::File::from_std(open_private_file(temp_path)?);
     let mut writer = BufWriter::new(file);
     let mut size = 0u64;
     while let Some(chunk) = resp.chunk().await? {
@@ -117,7 +117,9 @@ async fn stream_public(client: &MusicClient, url: &str, temp_path: &Path) -> Res
 /// Fetches an API resource through the page runtime and writes it to `temp_path`.
 async fn fetch_api(client: &MusicClient, path: &str, temp_path: &Path) -> Result<Staged> {
     let res = client.fetch_binary(path).await?;
-    tokio::fs::write(temp_path, &res.bytes).await?;
+    let mut file = tokio::fs::File::from_std(open_private_file(temp_path)?);
+    file.write_all(&res.bytes).await?;
+    file.flush().await?;
     Ok(Staged {
         content_type: res.content_type,
         disposition: res.disposition,

@@ -54,12 +54,18 @@ function sessionCookieValue(): string | null {
 
 /** Returns the decoded session, or `null` when the page has no session cookie. */
 export function readSession(): SessionInfo | null {
-  const raw = sessionCookieValue();
-  if (!raw) {
+  let parsed: unknown;
+  try {
+    const raw = sessionCookieValue();
+    if (!raw) {
+      return null;
+    }
+    const body = raw.startsWith("base64-") ? decodeBase64Url(raw.slice(7)) : raw;
+    parsed = JSON.parse(body);
+  } catch {
+    // A cookie that does not decode gives no session. The caller reports "signed_out".
     return null;
   }
-  const body = raw.startsWith("base64-") ? decodeBase64Url(raw.slice(7)) : raw;
-  const parsed: unknown = JSON.parse(body);
   if (typeof parsed !== "object" || parsed === null) {
     return null;
   }
