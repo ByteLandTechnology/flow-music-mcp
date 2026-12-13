@@ -26,13 +26,16 @@ flow-music-mcp [OPTIONS] <COMMAND>
 
 ### 检查前端漂移
 
-Google Flow Music 没有公开 API。各工具调用的是 Web 应用的内部 API，前端更新可能重命名路由或改变响应。下面三项检查用于发现此类变化，它们都不会启动任务，也不会消耗积分。
+Google Flow Music 没有公开 API。各工具调用的是 Web 应用的内部 API，前端更新可能重命名路由或改变响应。下面四项检查用于发现此类变化，它们都不会启动任务，也不会消耗积分。
 
 | 检查 | 命令 | 登录 | 检查内容 |
 | :--- | :--- | :--- | :--- |
 | 路由清单 | `cargo xtask api-routes` | 不需要，离线 | `src/contract.rs` 中的 `API_ROUTES` 与 `src/` 和 `ts/` 实际调用的 API 路由一致。`cargo xtask check` 与 `cargo xtask ci` 包含此项检查。 |
 | `api-routes` | `flow-music-mcp doctor` | 不需要 | 页面向 `API_ROUTES` 中的每条路由发送一个不带凭据的 GET 请求。若某条路由返回的 HTTP 状态码与不存在的路由相同，则检查失败。对于带 ID 的路由，该状态码也可能表示没有记录使用探测 ID，因此检查只将其报告为未确认，不会失败。 |
 | `api-fields` | `flow-music-mcp doctor` | 需要 | 页面读取账户、积分、套餐、各列表的第一页、一首歌曲和一个会话。若请求失败，或代码读取的响应字段缺失或类型不同，则检查失败。对歌曲而言，这包括 `duration.status` 字段，以及状态为 `completed` 时的 `audio_url` 字段，因为任务会等待这些字段。 |
+| `api-model` | `flow-music-mcp doctor` | 需要 | 页面读取模型列表（`GET /__api/models`）。若列表中没有每个 Producer 请求发送的模型名（`src/producer.rs` 中的 `SELECTED_MODEL`），则检查失败。若页面的默认模型不同，或响应中没有模型名，则报告 `warn`。 |
+
+下列值没有任何检查读取，因为站点没有返回它们的请求：`src/producer.rs` 中客户端上下文的其他字段、`src/generation.rs` 中歌词标识符的命名空间，以及 `src/chat.rs` 中“music”视频的积分估算。前端更新后若任务失败，请将它们与页面脚本对比。
 
 运行 `doctor` 前请先停止 MCP 客户端，因为两个 `flow-music-mcp` 进程不能同时使用同一个数据目录。每项失败的检查都会指出具体的路由或字段。修复时，请在 `https://www.flowmusic.app` 上用浏览器开发者工具的网络面板找到新的路由或字段，修改代码和 `src/contract.rs`，然后重新运行检查。
 
