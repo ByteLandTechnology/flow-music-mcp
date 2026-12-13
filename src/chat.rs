@@ -47,11 +47,29 @@ pub(crate) struct ChatParams {
     pub(crate) format: Option<String>,
 }
 
+/// Operation of `music_video`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum VideoAction {
+    /// Lists the music videos of the account.
+    #[default]
+    List,
+    /// Reads one music video.
+    Get,
+    /// Reads the render status of one music video.
+    Status,
+    /// Deletes one music video.
+    Delete,
+    /// Queues a job that makes a music video. This spends credits.
+    Create,
+}
+
 /// Parameters for `music_video`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct VideoParams {
-    /// Action: "list" (default), "get", "status", "delete", or "create" (queued, spends credits).
-    pub(crate) action: Option<String>,
+    /// Video operation. The default is `list`. `create` is queued and spends credits.
+    #[serde(default)]
+    pub(crate) action: VideoAction,
     /// Music video ID for "get", "status", and "delete".
     pub(crate) id: Option<String>,
     /// Song clip ID for "create".
@@ -361,8 +379,8 @@ pub(crate) async fn video_library(client: &MusicClient, req: &VideoParams) -> Re
             .filter(|s| !s.is_empty())
             .ok_or_else(|| anyhow::anyhow!("This action needs 'id'"))
     };
-    match req.action.as_deref().unwrap_or("list") {
-        "list" => {
+    match req.action {
+        VideoAction::List => {
             let path = format!(
                 "/music-videos/get?offset={}&limit={}",
                 req.offset.unwrap_or(0),
@@ -370,13 +388,13 @@ pub(crate) async fn video_library(client: &MusicClient, req: &VideoParams) -> Re
             );
             client.get(&path).await
         }
-        "get" => client.get(&format!("/music-video/get/{}", id()?)).await,
-        "status" => client.get(&format!("/music-video/{}/status", id()?)).await,
-        "delete" => {
+        VideoAction::Get => client.get(&format!("/music-video/get/{}", id()?)).await,
+        VideoAction::Status => client.get(&format!("/music-video/{}/status", id()?)).await,
+        VideoAction::Delete => {
             client
                 .api("DELETE", &format!("/music-video/{}", id()?), None)
                 .await
         }
-        other => anyhow::bail!("Unknown video action: {}", other),
+        VideoAction::Create => anyhow::bail!("Action \"create\" operates as a queued job"),
     }
 }

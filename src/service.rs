@@ -12,13 +12,13 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 use crate::auth::{self, LoginParams};
-use crate::chat::{self, ChatParams, VideoParams};
+use crate::chat::{self, ChatParams, VideoAction, VideoParams};
 use crate::client::{MusicClient, str_at};
 use crate::collections::{self, PlaylistsParams, SpacesParams};
 use crate::config;
 use crate::db::{
-    DOWNLOAD_ASSET_RESOURCE_PREFIX, DOWNLOAD_RESOURCE_PREFIX, DownloadRecord, DownloadsParams,
-    MusicDb, effective_mime_type,
+    DOWNLOAD_ASSET_RESOURCE_PREFIX, DOWNLOAD_RESOURCE_PREFIX, DownloadRecord, DownloadsAction,
+    DownloadsParams, MusicDb, effective_mime_type,
 };
 use crate::download::{self, DownloadSource, DownloadTarget};
 use crate::edits::{self, EditParams, StemsParams};
@@ -230,13 +230,8 @@ impl MusicService {
 
     /// Queues an extend, replace, or cover job.
     pub(crate) async fn edit(&self, req: EditParams) -> Result<JobView> {
-        anyhow::ensure!(
-            matches!(req.action.as_str(), "extend" | "replace" | "cover"),
-            "Unknown edit action '{}'. Use extend, replace, or cover.",
-            req.action
-        );
         download::audio_format(req.format.as_deref())?;
-        let text = format!("{} {}", req.action, req.clip_id);
+        let text = format!("{} {}", req.action.name(), req.clip_id);
         self.enqueue(JobKind::Edit, &text, &req).await
     }
 
@@ -256,7 +251,7 @@ impl MusicService {
 
     /// Runs a video library action, or queues a video creation job.
     pub(crate) async fn video(&self, req: VideoParams) -> Result<Value> {
-        if req.action.as_deref() == Some("create") {
+        if req.action == VideoAction::Create {
             let text = format!("video {}", req.clip_id.as_deref().unwrap_or(""));
             let job = self.enqueue(JobKind::Video, &text, &req).await?;
             return Ok(serde_json::to_value(job)?);
@@ -413,9 +408,8 @@ impl MusicService {
 
     /// Queries, inspects, reads chunks from, prunes, deletes, or clears indexed downloads.
     pub(crate) async fn downloads(&self, req: DownloadsParams) -> Result<Value> {
-        let action = req.action.as_deref().unwrap_or("list");
-        match action {
-            "list" => {
+        match req.action {
+            DownloadsAction::List => {
                 let (total_indexed, total_indexed_bytes, downloads) =
                     self.db.list_downloads(req).await?;
                 let matched_bytes: u64 = downloads.iter().map(|r| r.size_bytes).sum();
@@ -430,7 +424,7 @@ impl MusicService {
                     "downloads": downloads,
                 }))
             }
-            "get" => {
+            DownloadsAction::Get => {
                 let rec = self
                     .resolve_download_for_get_or_chunk(req.id, req.asset_id.as_deref(), false)
                     .await?;
@@ -439,13 +433,13 @@ impl MusicService {
                     "record": rec,
                 }))
             }
-            "read_chunk" => {
+            DownloadsAction::ReadChunk => {
                 let rec = self
                     .resolve_download_for_get_or_chunk(req.id, req.asset_id.as_deref(), true)
                     .await?;
                 media_files::read_download_chunk(&rec, req.offset.unwrap_or(0), req.length).await
             }
-            "delete" | "remove" => {
+            DownloadsAction::Delete => {
                 let records = self
                     .db
                     .select_downloads_by_selector(req.id, req.asset_id.as_deref())
@@ -466,7 +460,7 @@ impl MusicService {
                     "items": items,
                 }))
             }
-            "prune" => {
+            DownloadsAction::Prune => {
                 let (pruned_records, remaining_records) = self.db.prune_missing_downloads().await?;
                 Ok(json!({
                     "action": "prune",
@@ -474,7 +468,7 @@ impl MusicService {
                     "remaining_records": remaining_records,
                 }))
             }
-            "clear" => {
+            DownloadsAction::Clear => {
                 let records = self
                     .db
                     .select_downloads_for_clear(req.older_than_days)
@@ -501,7 +495,6 @@ impl MusicService {
                     "remaining_records": remaining_records,
                 }))
             }
-            other => anyhow::bail!("Unknown downloads action: {}", other),
         }
     }
 

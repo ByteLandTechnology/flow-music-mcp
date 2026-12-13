@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::auth::{self, LoginParams};
+use crate::auth::{self, LoginAction, LoginParams};
 use crate::chrome;
 use crate::config::{self, Settings};
 use crate::contract;
@@ -192,9 +192,9 @@ async fn run_with_engine<T>(
 }
 
 /// Returns `LoginParams` for `action` with default values for all other fields.
-fn login_params(action: &str) -> LoginParams {
+fn login_params(action: LoginAction) -> LoginParams {
     LoginParams {
-        action: Some(action.to_string()),
+        action,
         wait: None,
         timeout_secs: None,
         force: None,
@@ -402,21 +402,22 @@ async fn check_live(locked: bool) -> Vec<Value> {
     }
     let engine = ChromeEngine::new();
     let result = run_with_engine(&engine, async {
-        let (sign_in, signed_in) = match auth::handle_login(&engine, login_params("status")).await {
-            Err(e) => (check("sign-in", "fail", format!("{e:#}")), false),
-            Ok(res) if res.get("signedIn").and_then(Value::as_bool) == Some(true) => {
-                let url = res.get("url").map(plain_value).unwrap_or_default();
-                (check("sign-in", "ok", format!("Signed in ({url})")), true)
-            }
-            Ok(_) => (
-                check(
-                    "sign-in",
-                    "warn",
-                    "Not signed in; run `flow-music-mcp login`",
+        let (sign_in, signed_in) =
+            match auth::handle_login(&engine, login_params(LoginAction::Status)).await {
+                Err(e) => (check("sign-in", "fail", format!("{e:#}")), false),
+                Ok(res) if res.get("signedIn").and_then(Value::as_bool) == Some(true) => {
+                    let url = res.get("url").map(plain_value).unwrap_or_default();
+                    (check("sign-in", "ok", format!("Signed in ({url})")), true)
+                }
+                Ok(_) => (
+                    check(
+                        "sign-in",
+                        "warn",
+                        "Not signed in; run `flow-music-mcp login`",
+                    ),
+                    false,
                 ),
-                false,
-            ),
-        };
+            };
         let routes = contract::check_routes(&engine).await;
         let (fields, model) = if signed_in {
             (
@@ -522,19 +523,21 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 wait: Some(true),
                 timeout_secs: Some(timeout),
                 force: Some(force),
-                ..login_params("login")
+                ..login_params(LoginAction::Login)
             };
             eprintln!(
                 "Complete the sign-in in the browser window. flow-music-mcp continues when it detects the sign-in, or when you close the window."
             );
             print_result(&run_login_action(params).await?, json)
         }
-        Command::Status { json } => {
-            print_result(&run_login_action(login_params("status")).await?, json)
-        }
-        Command::Logout { json } => {
-            print_result(&run_login_action(login_params("logout")).await?, json)
-        }
+        Command::Status { json } => print_result(
+            &run_login_action(login_params(LoginAction::Status)).await?,
+            json,
+        ),
+        Command::Logout { json } => print_result(
+            &run_login_action(login_params(LoginAction::Logout)).await?,
+            json,
+        ),
         Command::Doctor { json } => run_doctor(json).await,
     }
 }

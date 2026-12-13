@@ -23,11 +23,27 @@ const SESSION_COOKIE_HOST: &str = "www.flowmusic.app";
 /// Name prefix of the Supabase session cookie and its numbered chunks.
 const SESSION_COOKIE_PREFIX: &str = "sb-sb-auth-token";
 
+/// Operation of `music_login`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum LoginAction {
+    /// Signs in through a visible Google Chrome window.
+    #[default]
+    #[serde(alias = "start")]
+    Login,
+    /// Reports the session.
+    Status,
+    /// Deletes the saved session.
+    #[serde(alias = "reset_session")]
+    Logout,
+}
+
 /// Parameters for `music_login`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct LoginParams {
-    /// Action name: "login" (alias "start"), "status", or "logout" (alias "reset_session").
-    pub(crate) action: Option<String>,
+    /// Sign-in operation. The default is `login`.
+    #[serde(default)]
+    pub(crate) action: LoginAction,
     /// Wait during "login" until sign-in finishes in Chrome (default true).
     pub(crate) wait: Option<bool>,
     /// Maximum wait time in seconds for sign-in completion (default 180, range 15 to 3600).
@@ -231,8 +247,8 @@ async fn login_status(engine: &ChromeEngine) -> Result<Value> {
 
 /// Dispatches `music_login` actions (`login`, `status`, and `logout`).
 pub(crate) async fn handle_login(engine: &ChromeEngine, req: LoginParams) -> Result<Value> {
-    match req.action.as_deref().unwrap_or("login") {
-        "login" | "start" => {
+    match req.action {
+        LoginAction::Login => {
             login_with_chrome(
                 engine,
                 req.timeout_secs.unwrap_or(180),
@@ -241,8 +257,8 @@ pub(crate) async fn handle_login(engine: &ChromeEngine, req: LoginParams) -> Res
             )
             .await
         }
-        "status" => login_status(engine).await,
-        "logout" | "reset_session" => {
+        LoginAction::Status => login_status(engine).await,
+        LoginAction::Logout => {
             engine.clear_session().await?;
             Ok(json!({
                 "ok": true,
@@ -251,6 +267,5 @@ pub(crate) async fn handle_login(engine: &ChromeEngine, req: LoginParams) -> Res
                 "profileDeleted": true,
             }))
         }
-        other => anyhow::bail!("Unknown login action: {}", other),
     }
 }

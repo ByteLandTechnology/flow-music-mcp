@@ -59,11 +59,24 @@ pub(crate) struct GenerateParams {
     pub(crate) format: Option<String>,
 }
 
+/// Operation of `music_lyrics`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum LyricsAction {
+    /// Makes new lyrics from `prompt`.
+    #[default]
+    #[serde(alias = "create")]
+    Write,
+    /// Changes `lyrics` or `lyrics_id` with `prompt`.
+    Edit,
+}
+
 /// Parameters for `music_lyrics`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct LyricsParams {
-    /// Action: "write" (default) makes new lyrics from `prompt`; "edit" changes `lyrics` or `lyrics_id` with `prompt`.
-    pub(crate) action: Option<String>,
+    /// Lyrics operation. The default is `write`.
+    #[serde(default)]
+    pub(crate) action: LyricsAction,
     /// Instruction for the lyrics writer.
     pub(crate) prompt: String,
     /// Existing lyrics text to edit for "edit".
@@ -230,8 +243,8 @@ pub(crate) async fn run_lyrics(
     progress: ProgressCallback,
 ) -> Result<JobResult> {
     let mut conversation = req.session_id.clone();
-    let content = match req.action.as_deref().unwrap_or("write") {
-        "write" | "create" => {
+    let content = match req.action {
+        LyricsAction::Write => {
             let out = run_tool(
                 client,
                 ToolRequest::new(
@@ -245,7 +258,7 @@ pub(crate) async fn run_lyrics(
             conversation = out.conversation_id.or(conversation);
             out.content
         }
-        "edit" => {
+        LyricsAction::Edit => {
             let lyrics_id = match (req.lyrics_id.clone(), req.lyrics.as_deref()) {
                 (Some(id), _) => id,
                 (None, Some(text)) => {
@@ -281,7 +294,6 @@ pub(crate) async fn run_lyrics(
             conversation = out.conversation_id.or(conversation);
             out.content
         }
-        other => anyhow::bail!("Unknown lyrics action: {}", other),
     };
     let lyrics_id = content
         .get("lyrics_id")
