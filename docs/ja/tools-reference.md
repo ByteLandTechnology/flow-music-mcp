@@ -103,6 +103,8 @@ Google Flow Music には公開 API がありません。各ツールは Web ア�
 
 Google Flow Music のセッション状態、ジョブキュー、ダウンロードインデックス、ブラウザーの状態を報告します。probe=true を設定すると、Chrome を起動してアカウント、プラン、クレジットを読み取ります。
 
+時間のかかる操作を待つツールは、45 秒後に `pending: true` と `task_id` を返し、操作は続きます。`music_status` は `background_tasks` にこれらのタスクの最新 20 件を表示します。各項目には `task_id`、`tool`、`state`（`running`、`done`、`failed`）、およびツールの `result` または `error` があります。この一覧はメモリ内にあり、再起動後は空になります。
+
 | パラメーター | 型 | 必須 | 説明 |
 | :--- | :--- | :--- | :--- |
 | `probe` | boolean | いいえ | 必要に応じて Chrome を起動し、アカウント、プラン、クレジットを読み取ります（既定値 false）。 |
