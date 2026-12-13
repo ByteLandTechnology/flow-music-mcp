@@ -19,7 +19,6 @@ use serde::Serialize;
 use serde_json::json;
 use std::future::Future;
 use std::sync::Arc;
-use tokio::sync::oneshot::error::TryRecvError;
 use tokio::time::Duration;
 
 use crate::auth::LoginParams;
@@ -107,13 +106,11 @@ impl MusicMcpServer {
             Err(_) => {
                 // The task can send its result after the last poll of the channel. Close the
                 // channel, so that a later send fails and the task keeps its result. Then read
-                // a result that is in the channel already.
+                // a result that is in the channel already. A closed channel with no result
+                // gives an error from `try_recv` while the task continues, so each error is
+                // a task that continues.
                 rx.close();
-                match rx.try_recv() {
-                    Ok(payload) => Some(Some(payload)),
-                    Err(TryRecvError::Empty) => None,
-                    Err(TryRecvError::Closed) => Some(None),
-                }
+                rx.try_recv().ok().map(Some)
             }
         };
         match inline {
