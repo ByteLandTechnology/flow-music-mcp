@@ -73,4 +73,4 @@ All data is under `<home>` (default `~/.flow-music-mcp`):
 | `flow-music-mcp.db` | SQLite index of downloads | `0600` |
 | `downloads/` | Downloaded audio, video, and images | `0700` directory |
 
-M4A, WAV, stem, and cover files come from public storage URLs. MP3 files come from `GET /__api/download/audio/<clip_id>?format=mp3` through the page. The server checks the leading bytes of each file before it indexes the file.
+M4A, WAV, stem, and cover files come from public storage URLs. MP3 files come from `GET /__api/download/audio/<clip_id>?format=mp3` through the page. The server checks the leading bytes of each file before it indexes the file. Direct HTTP downloads use the proxy from the `HTTPS_PROXY`, `HTTP_PROXY`, and `ALL_PROXY` environment variables. For a protocol that has no variable, they use the manual proxy of the system settings on macOS and Windows. They do not read an automatic proxy configuration (PAC) file.
