@@ -432,6 +432,7 @@ dependencies = [
  "futures-util",
  "mime_guess",
  "reqwest",
+ "ring",
  "rmcp",
  "rusqlite",
  "schemars",

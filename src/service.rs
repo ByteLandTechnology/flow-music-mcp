@@ -172,6 +172,7 @@ impl MusicService {
         }
         Ok(json!({
             "engine": ENGINE_NAME,
+            "runtime_package": crate::compat::status(),
             "page_ready": engine.has_page().await,
             "window_visible": engine.is_window_visible(),
             "url": engine.current_url().await.unwrap_or_default(),

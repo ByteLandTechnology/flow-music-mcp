@@ -32,6 +32,10 @@ pub(crate) struct Settings {
     pub(crate) cdp_port: Option<u16>,
     /// Inclusive pause bounds between queue jobs in milliseconds, from `--pause` or `FLOW_MUSIC_MCP_PAUSE`.
     pub(crate) pause_ms: (u64, u64),
+    /// True when `--no-compat-update` or `FLOW_MUSIC_MCP_NO_COMPAT_UPDATE` turns runtime package updates off.
+    pub(crate) no_compat_update: bool,
+    /// Release source of runtime packages from `--compat-source` or `FLOW_MUSIC_MCP_COMPAT_SOURCE`.
+    pub(crate) compat_source: Option<String>,
 }
 
 impl Default for Settings {
@@ -42,6 +46,8 @@ impl Default for Settings {
             chrome: None,
             cdp_port: None,
             pause_ms: (DEFAULT_PAUSE_MIN_MS, DEFAULT_PAUSE_MAX_MS),
+            no_compat_update: false,
+            compat_source: None,
         }
     }
 }
@@ -57,6 +63,22 @@ pub(crate) fn init_settings(settings: Settings) {
 /// Returns the stored runtime settings, or the defaults before `init_settings` runs.
 fn settings() -> Settings {
     SETTINGS.get().cloned().unwrap_or_default()
+}
+
+/// Default release source of runtime packages: a GitHub repository `OWNER/NAME`.
+pub(crate) const DEFAULT_COMPAT_SOURCE: &str = "ByteLandTechnology/flow-music-mcp-compat";
+
+/// Returns true unless `--no-compat-update` or `FLOW_MUSIC_MCP_NO_COMPAT_UPDATE` turns runtime package updates off.
+pub(crate) fn compat_update_enabled() -> bool {
+    !settings().no_compat_update
+}
+
+/// Returns the release source of runtime packages: a GitHub repository `OWNER/NAME` or an HTTPS directory URL.
+pub(crate) fn compat_source() -> String {
+    settings()
+        .compat_source
+        .filter(|source| !source.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_COMPAT_SOURCE.to_string())
 }
 
 /// Returns the `--chrome` binary path override if set at startup.

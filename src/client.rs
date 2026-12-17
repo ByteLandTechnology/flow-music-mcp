@@ -266,6 +266,8 @@ impl MusicClient {
         file: &mut tokio::fs::File,
     ) -> Result<BinaryResponse> {
         check_api_path(path)?;
+        // One lease for the whole transfer: the page keeps the transfer in the runtime that opened it.
+        let _lease = self.engine.runtime_lease().await;
         let info = self
             .call(
                 "beginBinaryRead",

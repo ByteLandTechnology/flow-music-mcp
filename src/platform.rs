@@ -6,8 +6,10 @@
 //! Each item in this module exists on every platform with the same signature.
 //! Platform `cfg` attributes stay inside function bodies, so that no item is unused on one platform.
 
+use anyhow::Result;
 use std::ffi::OsStr;
 use std::fs::File;
+use std::io::Write;
 use std::path::Path;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System, UpdateKind};
 
@@ -61,6 +63,26 @@ pub(crate) fn open_private_file(path: &Path) -> std::io::Result<File> {
     let file = opts.open(path)?;
     set_private_file_permissions(path);
     Ok(file)
+}
+
+/// Writes `bytes` to `path` atomically with `0o600` permissions on Unix before data hits disk.
+pub(crate) fn write_private_file_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    create_private_dir_all(parent)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tmp.as_file()
+            .set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    tmp.write_all(bytes)?;
+    tmp.as_file().flush()?;
+    tmp.persist(path).map_err(|e| e.error)?;
+    Ok(())
 }
 
 /// Returns the Unix permission bits of `path`, or `None` when `path` is missing or the platform has no such bits.

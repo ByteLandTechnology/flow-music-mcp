@@ -11,6 +11,8 @@ mod chrome;
 mod cli;
 mod client;
 mod collections;
+mod compat;
+mod compat_update;
 mod config;
 mod contract;
 mod db;

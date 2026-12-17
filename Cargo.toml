@@ -49,6 +49,7 @@ fs4 = { version = "1", features = ["sync"] }
 futures-util = "0.3"
 mime_guess = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "system-proxy"] }
+ring = "0.17"
 rmcp = { version = "=3.1.2", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server", "macros", "schemars"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 schemars = "1"

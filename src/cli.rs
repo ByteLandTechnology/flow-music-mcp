@@ -76,6 +76,24 @@ pub(crate) struct Cli {
     )]
     pause: (u64, u64),
 
+    /// Do not download signed runtime packages, and use only the runtime in this binary
+    #[arg(
+        long,
+        env = "FLOW_MUSIC_MCP_NO_COMPAT_UPDATE",
+        global = true,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    no_compat_update: bool,
+
+    /// Set the release source of runtime packages: a GitHub repository OWNER/NAME or an HTTPS directory URL
+    #[arg(
+        long,
+        value_name = "SOURCE",
+        env = "FLOW_MUSIC_MCP_COMPAT_SOURCE",
+        global = true
+    )]
+    compat_source: Option<String>,
+
     /// Subcommand to run.
     #[command(subcommand)]
     command: Command,
@@ -459,6 +477,7 @@ async fn run_doctor(as_json: bool) -> Result<()> {
     checks.extend(check_home());
     let (lock_check, locked) = check_instance_lock();
     checks.push(lock_check);
+    checks.push(check_runtime_package().await);
     checks.extend(check_live(locked).await);
 
     let failed = checks
@@ -482,10 +501,43 @@ async fn run_doctor(as_json: bool) -> Result<()> {
     Ok(())
 }
 
+/// Checks for a newer signed browser runtime package, activates it, and reports the active package.
+async fn check_runtime_package() -> Value {
+    use crate::compat_update::CheckOutcome;
+    let outcome = crate::compat_update::check_now().await;
+    let _ = crate::compat_update::activate_now();
+    let status = crate::compat::status();
+    let active = status
+        .pointer("/active/version")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let origin = status
+        .pointer("/active/origin")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    match outcome {
+        CheckOutcome::UpToDate(latest) | CheckOutcome::Staged(latest) => check(
+            "runtime-package",
+            "ok",
+            format!("Package {active} ({origin}) is active; the newest signed package is {latest}"),
+        ),
+        CheckOutcome::Skipped(reason) => check(
+            "runtime-package",
+            if config::compat_update_enabled() && crate::compat::has_public_key() {
+                "warn"
+            } else {
+                "ok"
+            },
+            format!("Package {active} ({origin}) is active; no update check: {reason}"),
+        ),
+    }
+}
+
 /// Starts the MCP server over standard input and output, or over HTTP when `http` is set,
 /// and shuts down Chrome on exit or on a shutdown signal.
 async fn run_serve(http: Option<HttpOptions>) -> Result<()> {
     let engine = ChromeEngine::new();
+    crate::compat_update::start(&engine);
     let server = MusicMcpServer::new(MusicService::new(Arc::clone(&engine)));
     let result = match http {
         None => tokio::select! {
@@ -505,7 +557,10 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
         chrome: cli.chrome,
         cdp_port: cli.cdp_port,
         pause_ms: cli.pause,
+        no_compat_update: cli.no_compat_update,
+        compat_source: cli.compat_source,
     });
+    crate::compat::init();
     match cli.command {
         Command::Serve { http, http_token } => {
             run_serve(http.map(|addr| HttpOptions {
