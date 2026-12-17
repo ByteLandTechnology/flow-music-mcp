@@ -9,6 +9,7 @@
 
 use anyhow::Result;
 use serde_json::{Map, Value, json};
+use std::sync::Mutex;
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -30,14 +31,126 @@ pub(crate) const READ_RETRY_PAUSE: Duration = Duration::from_secs(3);
 /// Maximum time for a Producer tool call to return.
 const TOOL_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// Model name that the page sends as the selected model.
-pub(crate) const SELECTED_MODEL: &str = "Lyria 3.5";
+/// Model name for which the page uses the song plan tools.
+///
+/// When this model is the selected model, the page makes and edits songs with
+/// `lyria__write_song_plan` and `lyria__generate_song`. For all other models, the page uses
+/// `audio__create_song` and recipes with `audio__render_edit`.
+pub(crate) const SONG_PLAN_MODEL: &str = "Lyria 4";
+
+/// Time for which a model list that the process read stays in use.
+const MODEL_CACHE_TTL: Duration = Duration::from_secs(600);
+
+/// Model list from the last read, with the time of the read.
+static MODEL_CACHE: Mutex<Option<(Instant, Vec<ModelEntry>)>> = Mutex::new(None);
+
+/// One model of the model selector of the page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ModelEntry {
+    /// Public name of the model. The page sends this name as the selected model.
+    pub(crate) name: String,
+    /// True when the site marks the model as the default model.
+    pub(crate) is_default: bool,
+}
 
 /// Reads the model list that the page shows in its model selector.
-///
-/// `doctor` compares the list with `SELECTED_MODEL`. No tool uses the list.
 pub(crate) async fn model_list(client: &MusicClient) -> Result<Value> {
     client.get("/models").await
+}
+
+/// Collects the model records in `value`.
+///
+/// A model record is an object with a `public_name` string. The search reads nested objects
+/// and arrays, because the response layout is not a part of the contract.
+pub(crate) fn collect_models(value: &Value, found: &mut Vec<ModelEntry>) {
+    match value {
+        Value::Object(record) => {
+            if let Some(name) = record.get("public_name").and_then(Value::as_str) {
+                found.push(ModelEntry {
+                    name: name.to_string(),
+                    is_default: record.get("is_default").and_then(Value::as_bool) == Some(true),
+                });
+                return;
+            }
+            for child in record.values() {
+                collect_models(child, found);
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                collect_models(child, found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Returns the default model of `models` in the same way as the page.
+///
+/// The page uses the model with the default mark. When no model has the mark, the page uses
+/// the first model.
+pub(crate) fn default_model(models: &[ModelEntry]) -> Option<&ModelEntry> {
+    models
+        .iter()
+        .find(|m| m.is_default)
+        .or_else(|| models.first())
+}
+
+/// Returns the model list from the cache when it is recent, or reads it again.
+async fn cached_models(client: &MusicClient) -> Result<Vec<ModelEntry>> {
+    if let Ok(cache) = MODEL_CACHE.lock()
+        && let Some((read_at, models)) = cache.as_ref()
+        && read_at.elapsed() < MODEL_CACHE_TTL
+    {
+        return Ok(models.clone());
+    }
+    let body = model_list(client)
+        .await
+        .map_err(|e| e.context("Reading the model list (GET /models) failed"))?;
+    let mut models = Vec::new();
+    collect_models(&body, &mut models);
+    anyhow::ensure!(
+        !models.is_empty(),
+        "GET /models shows no record with a `public_name`"
+    );
+    if let Ok(mut cache) = MODEL_CACHE.lock() {
+        *cache = Some((Instant::now(), models.clone()));
+    }
+    Ok(models)
+}
+
+/// Returns the model name to send with Producer requests.
+///
+/// `requested` is a model name from the tool parameters. The comparison ignores letter case.
+/// Without `requested`, the function returns the default model of the site, the same model
+/// that the page selects for a user with no saved model choice.
+pub(crate) async fn selected_model(
+    client: &MusicClient,
+    requested: Option<&str>,
+) -> Result<String> {
+    let models = cached_models(client).await?;
+    if let Some(name) = requested.map(str::trim).filter(|n| !n.is_empty()) {
+        return match models.iter().find(|m| m.name.eq_ignore_ascii_case(name)) {
+            Some(model) => Ok(model.name.clone()),
+            None => anyhow::bail!(
+                "The model list does not hold '{}'; models: {}",
+                name,
+                models
+                    .iter()
+                    .map(|m| m.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        };
+    }
+    default_model(&models)
+        .map(|m| m.name.clone())
+        .ok_or_else(|| anyhow::anyhow!("GET /models shows no model"))
+}
+
+/// Returns true when the page uses the song plan tools for `model`.
+pub(crate) fn uses_song_plan(model: &str) -> bool {
+    model == SONG_PLAN_MODEL
 }
 
 /// Reads one slice of a job stream and retries transient failures.
@@ -76,6 +189,8 @@ pub(crate) struct ToolRequest<'a> {
     pub(crate) conversation_id: Option<&'a str>,
     /// Lyrics text keyed by lyrics ID, sent in the client context.
     pub(crate) lyrics_map: Map<String, Value>,
+    /// Model name for the client context, or `None` for the default model of the site.
+    pub(crate) model: Option<&'a str>,
 }
 
 impl<'a> ToolRequest<'a> {
@@ -86,6 +201,7 @@ impl<'a> ToolRequest<'a> {
             args,
             conversation_id,
             lyrics_map: Map::new(),
+            model: None,
         }
     }
 }
@@ -115,10 +231,10 @@ pub(crate) struct ChatOutcome {
 }
 
 /// Builds the client context object that the page sends with Producer requests.
-fn client_context(lyrics_map: Map<String, Value>) -> Value {
+fn client_context(model: &str, lyrics_map: Map<String, Value>) -> Value {
     json!({
         "song_queue": [],
-        "selected_model": SELECTED_MODEL,
+        "selected_model": model,
         "lyrics_id_map": lyrics_map,
         "ghostwriter_version": "standard",
         "onboarding_variant": null,
@@ -186,6 +302,10 @@ pub(crate) async fn run_tool(
     req: ToolRequest<'_>,
     progress: &ProgressCallback,
 ) -> Result<ToolOutcome> {
+    let model = match req.model {
+        Some(name) => name.to_string(),
+        None => selected_model(client, None).await?,
+    };
     let tool_call_id = uuid::Uuid::new_v4().to_string();
     let mut body = json!({
         "part": {
@@ -194,7 +314,7 @@ pub(crate) async fn run_tool(
             "part_kind": "tool-call",
             "tool_call_id": tool_call_id,
         },
-        "client_context": client_context(req.lyrics_map),
+        "client_context": client_context(&model, req.lyrics_map),
     });
     if let (Some(conv), Some(obj)) = (req.conversation_id, body.as_object_mut()) {
         obj.insert("conversation_id".to_string(), json!(conv));
@@ -264,6 +384,7 @@ pub(crate) async fn run_chat(
     timeout: Duration,
     progress: &ProgressCallback,
 ) -> Result<ChatOutcome> {
+    let model = selected_model(client, None).await?;
     let conv = match conversation_id {
         Some(id) => id.to_string(),
         None => {
@@ -281,7 +402,7 @@ pub(crate) async fn run_chat(
     let body = json!({
         "conversation_id": conv,
         "parts": [{ "part_kind": "user-prompt", "content": message }],
-        "client_context": client_context(Map::new()),
+        "client_context": client_context(&model, Map::new()),
         "mode": "standard",
     });
     let started = client.post("/conversation", body).await?;
