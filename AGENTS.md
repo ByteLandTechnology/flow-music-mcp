@@ -34,7 +34,7 @@ The command `cargo xtask ci` checks most of these rules.
 - Keep all Rust modules flat in `src/` and `xtask/src/` with no subdirectories.
 - Keep all browser TypeScript modules flat in `ts/` with no subdirectories.
 - Keep the `@flow-music-mcp/cli` launcher package in `npm/cli/` (`package.json`, `.npmrc`, and `bin/flow-music-mcp.js`).
-- Bundle `ts/index.ts` with `esbuild` in `build.rs` to `$OUT_DIR/music_runtime.js`, and embed that bundle once in `src/engine.rs` with `include_str!`.
+- Bundle `ts/index.ts` with `esbuild` in `build.rs` to `$OUT_DIR/music_runtime.js`, and embed that bundle once in `src/compat.rs` with `include_str!`.
 - Use `src/main.rs` as the single binary entry point. Do not add `src/lib.rs`.
 - Keep multilingual user guides in `docs/en/`, `docs/zh-CN/`, and `docs/ja/`, and keep localized SVG diagrams in `docs/assets/`.
 
@@ -44,6 +44,9 @@ The command `cargo xtask ci` checks most of these rules.
 - Keep `API_ROUTES` in `src/contract.rs` equal to the internal API routes that `src/` and `ts/` call. `cargo xtask api-routes` checks this rule.
 - When a tool starts to read a response field of a read-only request, add the field to the probes in `src/contract.rs`.
 - Keep the `doctor` contract checks read-only. Do not add a probe that starts a job, changes a record, or spends credits.
+- The `flow-music-mcp-compat` repository is the source of the files in `ts/`. Change the browser runtime there first, release a signed package, and then copy `ts/` from that release into this repository before a `flow-music-mcp` release.
+- `ts/compat_version.ts` holds the package version and the interface version of `window.__flowMusicMcp`. When `src/` calls a new runtime method, increase the minor interface version in `flow-music-mcp-compat` and set the same minor version in `HOST_API` in `src/compat.rs`. When a method or its arguments or results change, increase the major version in both places.
+- `src/compat.rs` accepts a downloaded package only with a valid Ed25519 signature from a key in `PUBLIC_KEYS`. Do not put a private key in a repository, a workflow log, or a release.
 - When the `Flow Music Contracts` workflow fails, read "Check for front-end drift" in `docs/en/tools-reference.md`, and then follow the skill.
 
 ## Disk use and cleanup
