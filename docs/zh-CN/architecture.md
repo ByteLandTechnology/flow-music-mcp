@@ -52,6 +52,8 @@ Rust 端只使用固定的 API 路径。任何工具都不能向调用方指定�
 
 `music_generate` 构建的参数与网站的创作表单相同。BPM 写入声音提示词，时长以 `[End - m:ss]` 标记写入歌词。歌词 ID 是歌词文本的 UUID 第 5 版，歌词文本放在客户端上下文中。模型将歌词、BPM 和时长作为参考。
 
+与页面一样，每个 Producer 请求把网站的默认模型（`GET /__api/models`）作为 `selected_model` 发送。工具可以用 `model` 指定其他模型。模型为 "Lyria 4" 时，`music_generate` 和 `music_edit` 使用页面的歌曲方案工具：`lyria__write_song_plan` 根据用户意图、歌词文本、参考片段和要修改的时间区域编写方案，`lyria__generate_song` 按方案生成。其他模型使用 `audio__create_song` 以及配方加 `audio__render_edit`。
+
 `music_chat` 发送 `POST /__api/conversation`。Producer 代理会自行选择工具，因此一条对话消息可能会消耗额度。
 
 ## 作业队列

@@ -52,6 +52,8 @@ Edits use recipes. `POST /__api/recipes/create` stores three nodes: the input cl
 
 `music_generate` builds the same arguments as the compose form of the website. The BPM goes into the sound prompt, and the length goes into the lyrics as an `[End - m:ss]` marker. The lyrics ID is the UUID version 5 of the lyrics text, and the lyrics text goes in the client context. The model uses lyrics, BPM, and length as guidance.
 
+Each Producer request sends the default model of the site (`GET /__api/models`) as `selected_model`, as the page does. A tool can name a different model with `model`. When the model is "Lyria 4", `music_generate` and `music_edit` use the song plan tools of the page: `lyria__write_song_plan` writes a plan from one user intent, the lyrics text, the reference clips, and the time regions to change, and `lyria__generate_song` renders the plan. For other models, the tools use `audio__create_song` and recipes with `audio__render_edit`.
+
 `music_chat` sends `POST /__api/conversation`. The Producer agent selects tools by itself, thus a chat message can spend credits.
 
 ## Job queue
