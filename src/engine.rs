@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 use url::Url;
 
 use crate::cdp::{CdpConnection, find_or_create_page_target};
@@ -21,9 +21,6 @@ use crate::config::{APP_ORIGIN, APP_URL};
 
 /// Browser engine identifier reported by status tools.
 pub(crate) const ENGINE_NAME: &str = "chrome-cdp";
-
-/// Compiled browser TypeScript runtime bundle exposing `window.__flowMusicMcp`.
-const MUSIC_RUNTIME_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/music_runtime.js"));
 
 /// Default macOS Chrome `User-Agent` fallback before Chrome launches.
 #[cfg(target_os = "macos")]
@@ -67,6 +64,8 @@ pub(crate) struct ChromeEngine {
     visible: AtomicBool,
     /// Cached Chrome `User-Agent` string observed from `/json/version`.
     user_agent: Mutex<Option<String>>,
+    /// Read leases protect runtime calls; the package update takes the write side when no call runs.
+    runtime_gate: Arc<RwLock<()>>,
 }
 
 impl ChromeEngine {
@@ -78,6 +77,7 @@ impl ChromeEngine {
             ensure_lock: Mutex::new(()),
             visible: AtomicBool::new(false),
             user_agent: Mutex::new(None),
+            runtime_gate: Arc::new(RwLock::new(())),
         })
     }
 
@@ -294,6 +294,16 @@ impl ChromeEngine {
         self.navigate(APP_URL).await
     }
 
+    /// Protects runtime calls from a change of the runtime package until the lease drops.
+    pub(crate) async fn runtime_lease(&self) -> OwnedRwLockReadGuard<()> {
+        Arc::clone(&self.runtime_gate).read_owned().await
+    }
+
+    /// Takes the runtime gate when no runtime call runs. A held guard blocks new runtime calls.
+    pub(crate) fn try_runtime_exclusive(&self) -> Option<OwnedRwLockWriteGuard<()>> {
+        Arc::clone(&self.runtime_gate).try_write_owned().ok()
+    }
+
     /// Calls an asynchronous method on `window.__flowMusicMcp`, installing the runtime bundle on demand.
     pub(crate) async fn call_runtime(
         &self,
@@ -308,15 +318,19 @@ impl ChromeEngine {
         );
         let method_json = serde_json::to_string(method)?;
         let args_json = serde_json::to_string(&args)?;
+        let _lease = self.runtime_lease().await;
+        let package = crate::compat::active();
+        let id_json = serde_json::to_string(package.id())?;
         let probe_expr = format!(
-            "(async () => {{ const rt = window.__flowMusicMcp; if (!rt || typeof rt[{method_json}] !== \"function\") return {{ __hit: false }}; return {{ __hit: true, value: await rt[{method_json}](...{args_json}) }}; }})()"
+            "(async () => {{ const rt = window.__flowMusicMcp; if (!rt || rt.__compatId !== {id_json} || typeof rt[{method_json}] !== \"function\") return {{ __hit: false }}; return {{ __hit: true, value: await rt[{method_json}](...{args_json}) }}; }})()"
         );
         let cdp = self.active_cdp().await?;
         let probe = eval_runtime(&cdp, &probe_expr, true, timeout).await?;
         if probe.get("__hit").and_then(Value::as_bool) == Some(true) {
             return Ok(probe.get("value").cloned().unwrap_or(Value::Null));
         }
-        eval_runtime(&cdp, MUSIC_RUNTIME_JS, false, Duration::from_secs(30)).await?;
+        let install = package.install_script();
+        eval_runtime(&cdp, &install, false, Duration::from_secs(30)).await?;
         let direct_expr =
             format!("(async () => await window.__flowMusicMcp[{method_json}](...{args_json}))()");
         eval_runtime(&cdp, &direct_expr, true, timeout).await
