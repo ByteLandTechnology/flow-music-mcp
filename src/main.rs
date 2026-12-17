@@ -27,6 +27,7 @@ mod platform;
 mod producer;
 mod queue;
 mod service;
+mod song_plan;
 mod uploads;
 
 use anyhow::Result;
