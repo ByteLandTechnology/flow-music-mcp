@@ -136,3 +136,13 @@ Delete, privacy, and `music_login` (`logout`) change the user's account or libra
 3. Commit with `fix(flow): <change>` (for example `fix(flow): read the new session cookie`). Use the commit rules in `AGENTS.md`. Commit to `main`.
 4. `release-please` opens the release pull request. When it merges, CI builds the assets and publishes `@flow-music-mcp/cli` to npm. Check the GitHub release and `npm view @flow-music-mcp/cli version`.
 5. Tell the user to restart the MCP client, because the client caches the old version.
+
+### Release without a new `flow-music-mcp` version
+
+When the fix changes only `ts/` and `src/` calls no new runtime method, release it as a signed runtime package from the `flow-music-mcp-compat` repository. Running `flow-music-mcp` servers then load it without a restart.
+
+1. Make the same `ts/` change in `flow-music-mcp-compat`, and increase `COMPAT_VERSION` in `ts/compat_version.ts`.
+2. Open a pull request there. Its CI copies `ts/` into `flow-music-mcp` `main` and runs `cargo xtask check` and `cargo build`.
+3. When the pull request merges, CI drafts the release `vX.Y.Z`. The owner signs and publishes it with `npm run sign-release -- vX.Y.Z` on the signing computer.
+4. Check one running server: `runtime_package.active.version` in the status tool shows the new version after the next update check (at most 6 hours), or at once after a restart. `flow-music-mcp doctor` checks at once.
+5. Before the next `flow-music-mcp` release, run `npm run sync-host -- <path to flow-music-mcp>` in `flow-music-mcp-compat` and commit the copied `ts/` in `flow-music-mcp`.

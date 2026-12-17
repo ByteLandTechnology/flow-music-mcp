@@ -57,6 +57,18 @@ Google Flow Music には公開 API がありません。各ツールは Web ア�
 - 同じコンピューターの他のユーザーはコマンドラインを見られるため、トークンはコマンドラインではなく `FLOW_MUSIC_MCP_HTTP_TOKEN` で設定してください。十分に長いランダムな値を使用してください。
 - サーバーは平文の HTTP を使用します。VPN など信頼できるネットワークでのみ使用するか、前段に TLS プロキシを置いてください。
 
+### ランタイムパッケージの更新
+
+ブラウザランタイムは、`flow-music-mcp` が Flow Music ページに `window.__flowMusicMcp` として注入するスクリプトで、内部 API リクエストを送信します。`flow-music-mcp` は新しい `flow-music-mcp` をリリースしなくても、内蔵ランタイムをより新しい署名済みランタイムパッケージに置き換えられます。
+
+- **提供元**：[`flow-music-mcp-compat`](https://github.com/ByteLandTechnology/flow-music-mcp-compat) リポジトリがランタイムのソースを持ち、パッケージをリリースします。各リリースには `manifest.json`、`manifest.json.sig`、`runtime.js` の 3 ファイルがあります。
+- **確認**：`flow-music-mcp serve` は起動の 20 秒後に最新リリースを確認し、その後 6 時間ごとに確認します。`flow-music-mcp doctor` は 1 回確認し、結果を `runtime-package` として表示します。
+- **署名**：`manifest.json` の Ed25519 署名がバイナリ内の公開鍵と一致し、`runtime.js` の SHA-256 ダイジェストがマニフェストと一致し、インターフェースのバージョンがバイナリと一致し、パッケージのバージョンが現在より新しい場合にだけ受け入れます。どれかの確認に失敗すると、現在のランタイムを使い続けます。
+- **有効化**：新しいパッケージは `<home>/compat/`（Unix では `0600` ファイル）に保存され、ランタイム呼び出しとダウンロードが実行されていないときに有効になり、開いているページに注入されます。次回の起動時には `<home>/compat/` から読み込み、署名を再確認します。
+- **状態**：`music_status` の `runtime_package` フィールドに、現在のパッケージ、取得元（`built-in`、`cache`、`download`）、前回の確認結果が表示されます。
+- **非公開リポジトリ**：`FLOW_MUSIC_MCP_COMPAT_TOKEN` にリポジトリを読める GitHub トークンを設定してください。
+- **無効化**：`--no-compat-update`（または `FLOW_MUSIC_MCP_NO_COMPAT_UPDATE=1`）を指定して起動します。この場合、バイナリ内蔵のランタイムだけを使い、GitHub に接続しません。
+
 ### グローバルオプション
 
 これらのオプションはサブコマンドの前後どちらにも書けます。フラグは対応する環境変数に優先します。
@@ -67,6 +79,8 @@ Google Flow Music には公開 API がありません。各ツールは Web ア�
 | `--chrome <PATH>` | `FLOW_MUSIC_MCP_CHROME` | Chrome または Chromium のバイナリ。既定値: 自動検出。 |
 | `--cdp-port <PORT>` | `FLOW_MUSIC_MCP_CDP_PORT` | 固定のローカル CDP ポート（`1`〜`65535`）。既定値: Chrome が選ぶ空きポート。 |
 | `--pause <MIN[,MAX]>` | `FLOW_MUSIC_MCP_PAUSE` | キュー内のジョブ間のランダムな待機秒数（`0`〜`86400`）。値が 1 つの場合は固定の待機、`0` は待機なし。既定値: `5,15`。 |
+| `--no-compat-update` | `FLOW_MUSIC_MCP_NO_COMPAT_UPDATE` | 署名済みランタイムパッケージをダウンロードせず、バイナリ内蔵のランタイムだけを使う。[ランタイムパッケージの更新](#ランタイムパッケージの更新)を参照。既定値：オフ。 |
+| `--compat-source <SOURCE>` | `FLOW_MUSIC_MCP_COMPAT_SOURCE` | ランタイムパッケージのリリース元：GitHub リポジトリ `OWNER/NAME`、または 3 つのパッケージファイルを置いた HTTPS ディレクトリの URL。既定値：`ByteLandTechnology/flow-music-mcp-compat`。 |
 | `-h`, `--help` | — | ヘルプを表示して終了します。 |
 | `-V`, `--version` | — | バージョンを表示して終了します。 |
 
