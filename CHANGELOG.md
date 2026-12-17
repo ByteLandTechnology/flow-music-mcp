@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.4.1...v1.5.0) (2026-12-17)
+
+
+### Features
+
+* **flow:** use the site default model and Lyria 4 song plans ([704fcc4](https://github.com/ByteLandTechnology/flow-music-mcp/commit/704fcc4779657ef587e791c897619b5db4c95a84))
+
 ## [1.4.1](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.4.0...v1.4.1) (2026-12-13)
 
 
