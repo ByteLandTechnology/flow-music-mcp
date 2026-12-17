@@ -33,7 +33,7 @@ Google Flow Music には公開 API がありません。各ツールは Web ア�
 | ルート一覧 | `cargo xtask api-routes` | 不要（オフライン） | `src/contract.rs` の `API_ROUTES` が、`src/` と `ts/` が呼び出す API ルートと一致すること。`cargo xtask check` と `cargo xtask ci` にこのチェックが含まれます。 |
 | `api-routes` | `flow-music-mcp doctor` | 不要 | ページが `API_ROUTES` の各ルートに、認証情報なしの GET リクエストを 1 回送信します。存在しないルートと同じ HTTP ステータスを返すルートがあると、チェックは失敗します。ID を含むルートでは、そのステータスはプローブ用 ID のレコードがないことを意味する場合もあるため、チェックは未確認として報告するだけで失敗しません。 |
 | `api-fields` | `flow-music-mcp doctor` | 必要 | ページがアカウント、クレジット、プラン、各一覧の最初のページ、1 曲、1 つのセッションを読み取ります。リクエストが失敗した場合、またはコードが読み取るレスポンスフィールドが存在しないか型が異なる場合、チェックは失敗します。曲については、`duration.status` フィールドと、ステータスが `completed` のときの `audio_url` フィールドも対象です。ジョブがこれらのフィールドを待つためです。 |
-| `api-model` | `flow-music-mcp doctor` | 必要 | ページがモデル一覧（`GET /__api/models`）を読み取ります。各 Producer リクエストが送信するモデル名（`src/producer.rs` の `SELECTED_MODEL`）が一覧にない場合、チェックは失敗します。ページの既定モデルが異なる場合、またはレスポンスにモデル名がない場合は `warn` を報告します。 |
+| `api-model` | `flow-music-mcp doctor` | 必要 | ページがモデル一覧（`GET /__api/models`）を読み取ります。ページと同じく、Producer リクエストは一覧の既定モデルを選択モデルとして送信します。このチェックはそのモデルと、使用する曲ツールを表示します。"Lyria 4" は `lyria__write_song_plan` と `lyria__generate_song`、その他のモデルは `audio__create_song` と `audio__render_edit` を使用します。レスポンスにモデル名がない場合、チェックは失敗します。既定マークを持つモデルがない場合は `warn` を報告します。 |
 
 次の値を読み取るチェックはありません。サイトにこれらを返すリクエストがないためです：`src/producer.rs` のクライアントコンテキストのその他のフィールド、`src/generation.rs` の歌詞識別子の名前空間、`src/chat.rs` の「music」動画のクレジット見積もり。フロントエンドの更新後にジョブが失敗した場合は、ページのスクリプトと比較してください。
 
@@ -138,11 +138,14 @@ Lyria による曲の生成ジョブをキューに入れます（クレジッ�
 | `instrumental` | boolean | いいえ | ボーカルのないインストゥルメンタル曲を作成します（既定値 false）。 |
 | `length_s` | integer | いいえ | 秒単位の長さのヒント。モデルが異なる長さで作成する場合があります。 |
 | `lyrics` | string | いいえ | 歌詞テキスト。モデルは歌詞を目安として使用し、変更する場合があります。省略するとモデルが歌詞を書きます。 |
-| `lyrics_id` | string | いいえ | `music_lyrics` から取得した歌詞 ID。設定すると、ツールは `lyrics` と `length_s` を無視します。 |
+| `lyrics_id` | string | いいえ | `music_lyrics` から取得した歌詞 ID。設定すると、ツールは `lyrics` と `length_s` を無視します。ソングプランのモデル（"Lyria 4"）は歌詞テキストを必要とします。同じプロセスの `music_lyrics` ジョブが返した ID だけが使えます。 |
+| `model` | string | いいえ | サイトのモデル選択にあるモデル名。例: "Lyria 4"。既定値: サイトの既定モデル。 |
 | `prompt` | string | はい | サウンドの説明: ジャンル、楽器、ムード、ボーカルスタイル。 |
 | `seed` | integer | いいえ | 再現可能な結果を得るためのシード。 |
 | `session_id` | string | いいえ | 既存のセッション ID。省略すると新しいセッションを作成します。 |
 | `title` | string | いいえ | 曲のタイトル（既定値 "Untitled"）。 |
+
+"Lyria 4" では、ページと同じく 2 段階で曲を作成します。`lyria__write_song_plan` がソングプランを書き、`lyria__generate_song` がそれをレンダリングします。サウンドプロンプト、BPM、長さ、インストゥルメンタル指定はプランのユーザー意図に入ります。タイトルがない場合はプランがタイトルを選びます。結果には `model`、`song_plan_id`、`song_plan`（プランのタイトル、歌詞、サウンドプロンプト）が含まれます。
 
 ### `music_lyrics`
 
@@ -169,11 +172,14 @@ Lyria による曲の生成ジョブをキューに入れます（クレジッ�
 | `extend_s` | number | いいえ | "extend" で追加する新しいオーディオの秒数（既定値 30）。 |
 | `format` | string | いいえ | ダウンロード形式: "m4a"（既定値）、"wav"、または "mp3"。 |
 | `instruction` | string | いいえ | 編集の指示。例: "add a guitar solo"。既定値: アクションの汎用的な指示。 |
+| `model` | string | いいえ | サイトのモデル選択にあるモデル名。例: "Lyria 4"。既定値: サイトの既定モデル。 |
 | `regions` | array of Region | いいえ | "replace" で書き直す範囲。 |
 | `seed` | integer | いいえ | 再現可能な結果を得るためのシード。 |
 | `session_id` | string | いいえ | 編集に使用するセッション ID。既定値: ソースクリップのセッション。 |
 | `strength` | number | いいえ | "cover" でのソースとの類似度。0〜1（既定値 0.5）。 |
 | `title` | string | いいえ | 新しいクリップのタイトル。既定値: ソースのタイトルの後に括弧付きのアクション名。 |
+
+"Lyria 4" では、ページと同じく編集はソングプランになります。ソースクリップが参照クリップ、指示がユーザー意図です。"extend" は `extend_from_s` から `extend_s` 秒の範囲を変更します。既定の開始位置はクリップの末尾の 2 秒前です。"cover" は `strength` をプロンプト強度として送信します（最小 0.01）。
 
 ### `music_stems`
 
