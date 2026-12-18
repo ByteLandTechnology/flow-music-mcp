@@ -1,7 +1,7 @@
 // Copyright 2026 ByteLand Technology Limited
 // SPDX-License-Identifier: MIT
 
-//! Browser runtime packages: the built-in runtime and signed packages from the `flow-music-mcp-compat` releases.
+//! Browser runtime packages: the built-in runtime and signed packages from the `flow-music-mcp-runtime` releases.
 //!
 //! A package holds the browser runtime that the engine injects as `window.__flowMusicMcp`.
 //! A downloaded package replaces the built-in package only
@@ -22,7 +22,7 @@ use crate::config;
 use crate::platform::write_private_file_atomic;
 
 /// Name of the package that this binary accepts. The manifest must give this name.
-pub(crate) const PACKAGE_NAME: &str = "flow-music-mcp-compat";
+pub(crate) const PACKAGE_NAME: &str = "flow-music-mcp-runtime";
 
 /// Interface version `(MAJOR, MINOR)` of `window.__flowMusicMcp` that this binary calls.
 ///

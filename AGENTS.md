@@ -44,8 +44,8 @@ The command `cargo xtask ci` checks most of these rules.
 - Keep `API_ROUTES` in `src/contract.rs` equal to the internal API routes that `src/` and `ts/` call. `cargo xtask api-routes` checks this rule.
 - When a tool starts to read a response field of a read-only request, add the field to the probes in `src/contract.rs`.
 - Keep the `doctor` contract checks read-only. Do not add a probe that starts a job, changes a record, or spends credits.
-- The `flow-music-mcp-compat` repository is the source of the files in `ts/`. Change the browser runtime there first, release a signed package, and then copy `ts/` from that release into this repository before a `flow-music-mcp` release.
-- `ts/compat_version.ts` holds the package version and the interface version of `window.__flowMusicMcp`. When `src/` calls a new runtime method, increase the minor interface version in `flow-music-mcp-compat` and set the same minor version in `HOST_API` in `src/compat.rs`. When a method or its arguments or results change, increase the major version in both places.
+- The `flow-music-mcp-runtime` repository is the source of the files in `ts/`. Change the browser runtime there first, release a signed package, and then copy `ts/` from that release into this repository before a `flow-music-mcp` release.
+- `ts/compat_version.ts` holds the package version and the interface version of `window.__flowMusicMcp`. When `src/` calls a new runtime method, increase the minor interface version in `flow-music-mcp-runtime` and set the same minor version in `HOST_API` in `src/compat.rs`. When a method or its arguments or results change, increase the major version in both places.
 - `src/compat.rs` accepts a downloaded package only with a valid Ed25519 signature from a key in `PUBLIC_KEYS`. Do not put a private key in a repository, a workflow log, or a release.
 - When the `Flow Music Contracts` workflow fails, read "Check for front-end drift" in `docs/en/tools-reference.md`, and then follow the skill.
 

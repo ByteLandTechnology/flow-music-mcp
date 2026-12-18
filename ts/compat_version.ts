@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Version of this browser runtime package and of the interface that the Rust program calls.
-// The flow-music-mcp-compat repository is the source of the files in ts/. Change the files there first.
+// The flow-music-mcp-runtime repository is the source of the files in ts/. Change the files there first.
 
 /** Version `MAJOR.MINOR.PATCH` of the browser runtime package. Each package release increases it. */
 export const COMPAT_VERSION = "1.0.0";
