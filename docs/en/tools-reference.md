@@ -33,7 +33,7 @@ Google Flow Music has no public API. The tools call the internal API of the web 
 | Route list | `cargo xtask api-routes` | Not necessary, offline | `API_ROUTES` in `src/contract.rs` is equal to the API routes that `src/` and `ts/` call. `cargo xtask check` and `cargo xtask ci` include this check. |
 | `api-routes` | `flow-music-mcp doctor` | Not necessary | The page sends one GET request without credentials to each route in `API_ROUTES`. The check fails when a route answers with the same HTTP status as a route that does not exist. For a route with an ID, that status can also mean that no record has the probe ID, so the check reports the route as not confirmed and does not fail. |
 | `api-fields` | `flow-music-mcp doctor` | Necessary | The page reads the account, the credits, the plan, the first page of each list, one song, and one session. The check fails when a request fails or when a response field that the code reads is missing or has a different type. For the song, this includes the `duration.status` field, and the `audio_url` field when the status is `completed`, because jobs wait for these fields. |
-| `api-model` | `flow-music-mcp doctor` | Necessary | The page reads the model list (`GET /__api/models`). The check fails when the list does not hold the model name that each Producer request sends (`SELECTED_MODEL` in `src/producer.rs`). It reports `warn` when the page has a different default model, or when the response shows no model names. |
+| `api-model` | `flow-music-mcp doctor` | Necessary | The page reads the model list (`GET /__api/models`). Producer requests send the default model of the list as the selected model, as the page does. The check shows this model and the song tools that it uses: `lyria__write_song_plan` and `lyria__generate_song` for "Lyria 4", else `audio__create_song` and `audio__render_edit`. The check fails when the response shows no model names. It reports `warn` when no model has the default mark. |
 
 No check reads these values, because the site has no request that returns them: the other fields of the client context in `src/producer.rs`, the namespace of the lyrics identifiers in `src/generation.rs`, and the credit estimate of a "music" video in `src/chat.rs`. Compare them with the page scripts when a job fails after a front-end update.
 
@@ -152,11 +152,14 @@ Queue a song generation job with Lyria (spends credits). Give a sound prompt, an
 | `instrumental` | boolean | no | Make an instrumental song without vocals (default false). |
 | `length_s` | integer | no | Length hint in seconds. The model can make a different length. |
 | `lyrics` | string | no | Lyrics text. The model uses the lyrics as guidance and can change them. Omit for model-written lyrics. |
-| `lyrics_id` | string | no | Lyrics ID from `music_lyrics`. When set, the tool ignores `lyrics` and `length_s`. |
+| `lyrics_id` | string | no | Lyrics ID from `music_lyrics`. When set, the tool ignores `lyrics` and `length_s`. A song plan model ("Lyria 4") needs the lyrics text: the ID works only for a `music_lyrics` job of the same process. |
+| `model` | string | no | Model name from the model selector of the site, for example "Lyria 4". Default: the default model of the site. |
 | `prompt` | string | yes | Sound description: genre, instruments, mood, and vocal style. |
 | `seed` | integer | no | Seed for repeatable results. |
 | `session_id` | string | no | Existing session ID. Omit to create a new session. |
 | `title` | string | no | Song title (default "Untitled"). |
+
+With "Lyria 4", the tool makes the song in two steps, as the page does: `lyria__write_song_plan` writes a song plan, and `lyria__generate_song` renders it. The sound prompt, BPM, length, and the instrumental mark go into the user intent of the plan. Without a title, the planner selects a title. The result gives `model`, `song_plan_id`, and `song_plan` (title, lyrics, and sound prompt of the plan).
 
 ### `music_lyrics`
 
@@ -183,11 +186,14 @@ Queue an edit of a song (spends credits): "extend" adds new audio, "replace" rew
 | `extend_s` | number | no | Seconds of new audio for "extend" (default 30). |
 | `format` | string | no | Download format: "m4a" (default), "wav", or "mp3". |
 | `instruction` | string | no | Instruction for the edit, for example "add a guitar solo". Default: a generic instruction for the action. |
+| `model` | string | no | Model name from the model selector of the site, for example "Lyria 4". Default: the default model of the site. |
 | `regions` | array of Region | no | Regions to rewrite for "replace". |
 | `seed` | integer | no | Seed for repeatable results. |
 | `session_id` | string | no | Session ID for the edit. Default: the session of the source clip. |
 | `strength` | number | no | Similarity to the source for "cover", from 0 to 1 (default 0.5). |
 | `title` | string | no | Title of the new clip. Default: the source title followed by the action in parentheses. |
+
+With "Lyria 4", the edit is a song plan, as on the page: the source clip is the reference clip, and the instruction is the user intent. "extend" changes the region from `extend_from_s` for `extend_s` seconds. The default start point is 2 seconds before the end of the clip. "cover" sends `strength` as the prompt strength (minimum 0.01).
 
 ### `music_stems`
 

@@ -33,7 +33,7 @@ Google Flow Music 没有公开 API。各工具调用的是 Web 应用的内部 A
 | 路由清单 | `cargo xtask api-routes` | 不需要，离线 | `src/contract.rs` 中的 `API_ROUTES` 与 `src/` 和 `ts/` 实际调用的 API 路由一致。`cargo xtask check` 与 `cargo xtask ci` 包含此项检查。 |
 | `api-routes` | `flow-music-mcp doctor` | 不需要 | 页面向 `API_ROUTES` 中的每条路由发送一个不带凭据的 GET 请求。若某条路由返回的 HTTP 状态码与不存在的路由相同，则检查失败。对于带 ID 的路由，该状态码也可能表示没有记录使用探测 ID，因此检查只将其报告为未确认，不会失败。 |
 | `api-fields` | `flow-music-mcp doctor` | 需要 | 页面读取账户、积分、套餐、各列表的第一页、一首歌曲和一个会话。若请求失败，或代码读取的响应字段缺失或类型不同，则检查失败。对歌曲而言，这包括 `duration.status` 字段，以及状态为 `completed` 时的 `audio_url` 字段，因为任务会等待这些字段。 |
-| `api-model` | `flow-music-mcp doctor` | 需要 | 页面读取模型列表（`GET /__api/models`）。若列表中没有每个 Producer 请求发送的模型名（`src/producer.rs` 中的 `SELECTED_MODEL`），则检查失败。若页面的默认模型不同，或响应中没有模型名，则报告 `warn`。 |
+| `api-model` | `flow-music-mcp doctor` | 需要 | 页面读取模型列表（`GET /__api/models`）。与页面一样，Producer 请求把列表中的默认模型作为所选模型发送。该检查显示这个模型及其使用的歌曲工具："Lyria 4" 使用 `lyria__write_song_plan` 和 `lyria__generate_song`，其他模型使用 `audio__create_song` 和 `audio__render_edit`。若响应中没有模型名，则检查失败。若没有模型带默认标记，则报告 `warn`。 |
 
 下列值没有任何检查读取，因为站点没有返回它们的请求：`src/producer.rs` 中客户端上下文的其他字段、`src/generation.rs` 中歌词标识符的命名空间，以及 `src/chat.rs` 中“music”视频的积分估算。前端更新后若任务失败，请将它们与页面脚本对比。
 
@@ -152,11 +152,14 @@ Google Flow Music 没有公开 API。各工具调用的是 Web 应用的内部 A
 | `instrumental` | boolean | 否 | 创作不含人声的纯音乐歌曲（默认 false）。 |
 | `length_s` | integer | 否 | 以秒为单位的时长提示。模型可能生成不同的时长。 |
 | `lyrics` | string | 否 | 歌词文本。模型将歌词作为参考，并可能修改歌词。省略时由模型撰写歌词。 |
-| `lyrics_id` | string | 否 | 来自 `music_lyrics` 的歌词 ID。设置后，该工具会忽略 `lyrics` 和 `length_s`。 |
+| `lyrics_id` | string | 否 | 来自 `music_lyrics` 的歌词 ID。设置后，该工具会忽略 `lyrics` 和 `length_s`。歌曲方案模型（"Lyria 4"）需要歌词文本：只有同一进程中 `music_lyrics` 任务返回的 ID 可用。 |
+| `model` | string | 否 | 网站模型选择器中的模型名，例如 "Lyria 4"。默认值：网站的默认模型。 |
 | `prompt` | string | 是 | 声音描述：曲风、乐器、情绪和演唱风格。 |
 | `seed` | integer | 否 | 用于获得可重复结果的种子。 |
 | `session_id` | string | 否 | 现有会话 ID。省略时创建新会话。 |
 | `title` | string | 否 | 歌曲标题（默认 "Untitled"）。 |
+
+使用 "Lyria 4" 时，该工具与页面一样分两步生成歌曲：`lyria__write_song_plan` 编写歌曲方案，`lyria__generate_song` 按方案生成。声音提示词、BPM、时长和纯音乐标记写入方案的用户意图。未给标题时，由方案选择标题。结果包含 `model`、`song_plan_id` 和 `song_plan`（方案的标题、歌词和声音提示词）。
 
 ### `music_lyrics`
 
@@ -183,11 +186,14 @@ Google Flow Music 没有公开 API。各工具调用的是 Web 应用的内部 A
 | `extend_s` | number | 否 | "extend" 新增音频的秒数（默认 30）。 |
 | `format` | string | 否 | 下载格式："m4a"（默认）、"wav" 或 "mp3"。 |
 | `instruction` | string | 否 | 编辑指令，例如 "add a guitar solo"。默认值：该操作的通用指令。 |
+| `model` | string | 否 | 网站模型选择器中的模型名，例如 "Lyria 4"。默认值：网站的默认模型。 |
 | `regions` | array of Region | 否 | "replace" 要重写的区域。 |
 | `seed` | integer | 否 | 用于获得可重复结果的种子。 |
 | `session_id` | string | 否 | 编辑使用的会话 ID。默认值：源片段的会话。 |
 | `strength` | number | 否 | "cover" 与源歌曲的相似度，范围 0 到 1（默认 0.5）。 |
 | `title` | string | 否 | 新片段的标题。默认值：源标题后跟括号中的操作名称。 |
+
+使用 "Lyria 4" 时，编辑与页面一样是一个歌曲方案：源片段是参考片段，指令是用户意图。"extend" 修改从 `extend_from_s` 开始、长 `extend_s` 秒的区域，默认起点为片段结尾前 2 秒。"cover" 把 `strength` 作为提示强度发送（最小 0.01）。
 
 ### `music_stems`
 

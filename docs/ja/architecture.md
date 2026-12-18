@@ -52,6 +52,8 @@ Rust 側は固定の API パスのみを使用します。呼び出し元が選�
 
 `music_generate` は、ウェブサイトの作曲フォームと同じ引数を構築します。BPM はサウンドプロンプトに入り、長さは `[End - m:ss]` マーカーとして歌詞に入ります。歌詞 ID は歌詞テキストの UUID バージョン 5 で、歌詞テキストはクライアントコンテキストに入ります。モデルは歌詞、BPM、長さを目安として使用します。
 
+ページと同じく、各 Producer リクエストはサイトの既定モデル（`GET /__api/models`）を `selected_model` として送信します。ツールは `model` で別のモデルを指定できます。モデルが "Lyria 4" の場合、`music_generate` と `music_edit` はページのソングプランツールを使用します。`lyria__write_song_plan` がユーザー意図、歌詞テキスト、参照クリップ、変更する時間範囲からプランを書き、`lyria__generate_song` がプランをレンダリングします。その他のモデルでは `audio__create_song` と、レシピと `audio__render_edit` を使用します。
+
 `music_chat` は `POST /__api/conversation` を送信します。Producer エージェントは自分でツールを選択するため、チャットメッセージがクレジットを消費する場合があります。
 
 ## ジョブキュー

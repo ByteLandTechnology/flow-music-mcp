@@ -15,7 +15,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::client::MusicClient;
-use crate::producer::SELECTED_MODEL;
+use crate::producer::selected_model;
 
 /// Maximum audio upload size that the page accepts (40 MiB).
 const MAX_AUDIO_BYTES: u64 = 40 * 1024 * 1024;
@@ -127,6 +127,7 @@ pub(crate) async fn upload(client: &MusicClient, req: UploadParams) -> Result<Va
             "image_url": res.get("image_url"),
         }));
     }
+    let model = selected_model(client, None).await?;
     let res = client
         .upload(
             "/producer/upload-audio",
@@ -134,7 +135,7 @@ pub(crate) async fn upload(client: &MusicClient, req: UploadParams) -> Result<Va
             &file_name,
             &mime,
             &bytes,
-            json!({ "file_type": mime, "filename": file_name, "selected_model": SELECTED_MODEL }),
+            json!({ "file_type": mime, "filename": file_name, "selected_model": model }),
         )
         .await?;
     let clip_id = res
