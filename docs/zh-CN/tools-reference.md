@@ -61,7 +61,7 @@ Google Flow Music 没有公开 API。各工具调用的是 Web 应用的内部 A
 
 浏览器运行时是 `flow-music-mcp` 注入 Flow Music 页面的脚本（`window.__flowMusicMcp`），负责发送内部 API 请求。`flow-music-mcp` 可以用更新的已签名运行时包替换内置运行时，无需发布新版 `flow-music-mcp`。
 
-- **来源**：[`flow-music-mcp-compat`](https://github.com/ByteLandTechnology/flow-music-mcp-compat) 仓库保存运行时源码并发布运行时包。每个发布包含三个文件：`manifest.json`、`manifest.json.sig` 和 `runtime.js`。
+- **来源**：[`flow-music-mcp-runtime`](https://github.com/ByteLandTechnology/flow-music-mcp-runtime) 仓库保存运行时源码并发布运行时包。每个发布包含三个文件：`manifest.json`、`manifest.json.sig` 和 `runtime.js`。
 - **检查**：`flow-music-mcp serve` 启动 20 秒后检查最新发布，之后每 6 小时检查一次。`flow-music-mcp doctor` 检查一次，并以 `runtime-package` 显示结果。
 - **签名**：只有同时满足以下条件，`flow-music-mcp` 才接受运行时包：`manifest.json` 的 Ed25519 签名与程序内置的公钥一致，`runtime.js` 的 SHA-256 摘要与清单一致，接口版本与程序一致，且包版本高于当前版本。任一检查失败时，继续使用当前运行时。
 - **启用**：新包保存在 `<home>/compat/`（Unix 上为 `0600` 文件），在没有运行时调用和下载进行时启用，然后把新运行时注入已打开的页面。下次启动时会从 `<home>/compat/` 重新加载并再次验签。
@@ -80,7 +80,7 @@ Google Flow Music 没有公开 API。各工具调用的是 Web 应用的内部 A
 | `--cdp-port <PORT>` | `FLOW_MUSIC_MCP_CDP_PORT` | 固定的本地 CDP 端口，范围 `1` 到 `65535`。默认值：由 Chrome 选择的空闲端口。 |
 | `--pause <MIN[,MAX]>` | `FLOW_MUSIC_MCP_PAUSE` | 队列中作业之间的随机暂停秒数，范围 `0` 到 `86400`。只写一个值表示固定暂停，`0` 表示不暂停。默认值：`5,15`。 |
 | `--no-compat-update` | `FLOW_MUSIC_MCP_NO_COMPAT_UPDATE` | 不下载已签名的运行时包，只使用程序内置的运行时。参见[运行时包更新](#运行时包更新)。默认：关闭。 |
-| `--compat-source <SOURCE>` | `FLOW_MUSIC_MCP_COMPAT_SOURCE` | 运行时包的发布来源：GitHub 仓库 `OWNER/NAME`，或包含三个包文件的 HTTPS 目录 URL。默认：`ByteLandTechnology/flow-music-mcp-compat`。 |
+| `--compat-source <SOURCE>` | `FLOW_MUSIC_MCP_COMPAT_SOURCE` | 运行时包的发布来源：GitHub 仓库 `OWNER/NAME`，或包含三个包文件的 HTTPS 目录 URL。默认：`ByteLandTechnology/flow-music-mcp-runtime`。 |
 | `-h`, `--help` | — | 输出帮助并退出。 |
 | `-V`, `--version` | — | 输出版本并退出。 |
 

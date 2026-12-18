@@ -61,7 +61,7 @@ The checks do not cover the request bodies of calls that spend credits, the Prod
 
 The browser runtime is the script that `flow-music-mcp` injects into the Flow Music page as `window.__flowMusicMcp`. It sends the internal API requests. `flow-music-mcp` can replace its built-in runtime with a newer signed runtime package without a new `flow-music-mcp` release.
 
-- **Source**: The [`flow-music-mcp-compat`](https://github.com/ByteLandTechnology/flow-music-mcp-compat) repository holds the runtime source and releases the packages. A release has three files: `manifest.json`, `manifest.json.sig`, and `runtime.js`.
+- **Source**: The [`flow-music-mcp-runtime`](https://github.com/ByteLandTechnology/flow-music-mcp-runtime) repository holds the runtime source and releases the packages. A release has three files: `manifest.json`, `manifest.json.sig`, and `runtime.js`.
 - **Check**: `flow-music-mcp serve` checks the latest release 20 seconds after it starts, and then each 6 hours. `flow-music-mcp doctor` checks one time and shows the result as `runtime-package`.
 - **Signature**: `flow-music-mcp` accepts a package only when the Ed25519 signature of `manifest.json` agrees with a public key in the binary, the SHA-256 digest of `runtime.js` agrees with the manifest, the interface version agrees with the binary, and the package version is higher than the active version. If one check fails, `flow-music-mcp` continues with the active runtime.
 - **Activation**: `flow-music-mcp` keeps a new package in `<home>/compat/` (`0600` files on Unix). It activates the package when no runtime call and no download runs, and then injects the new runtime into the open page. At the next start, it loads the package from `<home>/compat/` again and checks the signature again.
@@ -80,7 +80,7 @@ You can write these options before or after the subcommand. A flag has priority 
 | `--cdp-port <PORT>` | `FLOW_MUSIC_MCP_CDP_PORT` | Fixed local CDP port from `1` to `65535`. Default: a free port that Chrome selects. |
 | `--pause <MIN[,MAX]>` | `FLOW_MUSIC_MCP_PAUSE` | Random pause between queued jobs in seconds, from `0` to `86400`. One value sets a fixed pause. `0` disables the pause. Default: `5,15`. |
 | `--no-compat-update` | `FLOW_MUSIC_MCP_NO_COMPAT_UPDATE` | Do not download signed runtime packages, and use only the runtime in the binary. Refer to [Runtime package updates](#runtime-package-updates). Default: off. |
-| `--compat-source <SOURCE>` | `FLOW_MUSIC_MCP_COMPAT_SOURCE` | Release source of runtime packages: a GitHub repository `OWNER/NAME`, or an HTTPS directory URL that holds the three package files. Default: `ByteLandTechnology/flow-music-mcp-compat`. |
+| `--compat-source <SOURCE>` | `FLOW_MUSIC_MCP_COMPAT_SOURCE` | Release source of runtime packages: a GitHub repository `OWNER/NAME`, or an HTTPS directory URL that holds the three package files. Default: `ByteLandTechnology/flow-music-mcp-runtime`. |
 | `-h`, `--help` | — | Print help and exit. |
 | `-V`, `--version` | — | Print the version and exit. |
 
