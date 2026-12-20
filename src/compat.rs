@@ -30,7 +30,7 @@ pub(crate) const PACKAGE_NAME: &str = "flow-music-mcp-runtime";
 const HOST_API: (u32, u32) = (1, 0);
 
 /// Base64 Ed25519 public keys (32 raw bytes each) that can sign a package.
-const PUBLIC_KEYS: &[&str] = &[];
+const PUBLIC_KEYS: &[&str] = &["eF34XCTuIjTfWCFG9GcUp1JUBoBYtcM49kXLctHzmBw="];
 
 /// Optional public key for a local test build, from the `FLOW_MUSIC_MCP_COMPAT_TEST_KEY` variable at compile time.
 const TEST_PUBLIC_KEY: Option<&str> = option_env!("FLOW_MUSIC_MCP_COMPAT_TEST_KEY");
