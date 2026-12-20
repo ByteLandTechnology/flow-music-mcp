@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.5.0...v1.6.0) (2026-12-20)
+
+
+### Features
+
+* load signed browser runtime packages without a release ([1462c75](https://github.com/ByteLandTechnology/flow-music-mcp/commit/1462c758070690914159f23cc4fb34439a9105c5))
+* trust the runtime release key ([c682470](https://github.com/ByteLandTechnology/flow-music-mcp/commit/c68247064bed331afddbb8943d2031dcc5894f5e))
+
 ## [1.5.0](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.4.1...v1.5.0) (2026-12-17)
 
 
