@@ -156,7 +156,12 @@ async fn release_files(source: &str) -> Result<ReleaseFiles> {
         .with_context(|| format!("cannot read {url}"))?;
     let status = response.status();
     if !status.is_success() {
-        bail!("{url} returned HTTP {status}; a private repository needs {TOKEN_ENV}");
+        if status == reqwest::StatusCode::NOT_FOUND {
+            bail!(
+                "{url} returned HTTP 404: no published release, or a private repository without {TOKEN_ENV}"
+            );
+        }
+        bail!("{url} returned HTTP {status}");
     }
     let release: Release = response
         .json()
@@ -247,10 +252,16 @@ pub(crate) fn start(engine: &Arc<ChromeEngine>) {
     tokio::spawn(async move {
         tokio::time::sleep(FIRST_CHECK_DELAY).await;
         loop {
-            if let CheckOutcome::Staged(version) = check_now().await {
-                eprintln!(
-                    "flow-music-mcp: browser runtime package {version} waits for an idle browser"
-                );
+            match check_now().await {
+                CheckOutcome::Staged(version) => {
+                    eprintln!(
+                        "flow-music-mcp: browser runtime package {version} waits for an idle browser"
+                    );
+                }
+                CheckOutcome::Skipped(reason) => {
+                    eprintln!("flow-music-mcp: runtime package check failed: {reason}");
+                }
+                CheckOutcome::UpToDate(_) => {}
             }
             let mut waited = Duration::ZERO;
             while waited < CHECK_INTERVAL {
