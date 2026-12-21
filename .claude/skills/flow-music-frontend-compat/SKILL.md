@@ -9,8 +9,10 @@ Google Flow Music (`https://www.flowmusic.app`) can change its front end and its
 
 - The Supabase session cookie `sb-sb-auth-token` (one value or numbered chunks) on `www.flowmusic.app`. `ts/session.ts` reads it.
 - The internal API base `/__api` and the Bearer access token. `ts/api.ts` sends the requests.
-- The fixed API paths, request bodies, and response shapes in the Rust domain modules.
+- The fixed API paths, request bodies, and response shapes in the runtime modules `ts/music_*.ts`.
 - The Producer tool names and the server-sent event format of job streams.
+
+The Rust code in `src/` knows none of these items except the cookie name (sign-in window) and the site origin. Thus almost each fix changes only `ts/`, and a signed runtime release delivers it without a new `flow-music-mcp` version (section 7).
 
 This skill is the procedure to find the item that changed, fix it, and release.
 
@@ -29,32 +31,37 @@ Write all English text in ASD-STE100. Obey `AGENTS.md`. Put test tools, scripts,
 | `has_session: true`, `status` is 401 or 403 after a page reload | Token field or auth header changed | 4.1 |
 | `status` is 404 on `GET /users/me` | API base or path changed | 4.2 |
 | `credits` or `plan` is `null`, sign-in is `ok` | `/billing/*` path or the `data` envelope changed | 4.2 |
-| `Producer tool call returned no job_id` | `/producer/tool-call` body or response changed | 4.3 |
-| `Producer job ... ended without a result` or a time-out | Stream event names, `parts`, or `tool_call_id` changed | 4.3 |
-| `Producer tool <name> returned status ...` | Tool name or tool arguments changed | 4.3 |
-| `Clip ... has no audio file yet` for a complete song | Clip record fields changed | 4.4 |
-| `Chat message returned no job_id` or `Session creation returned no ID` | `/conversation` or `/conversation/create` changed | 4.3 |
-| Only one tool fails with HTTP 4xx | One path or one request body changed | 4.2 |
+| `no_job_id: ...` | `/producer/tool-call` or `/conversation` body or response changed | 4.3 |
+| `no_tool_result: ...`, `producer_error: ...`, or `outcome_unknown: Timed out ...` | Stream event names, `parts`, or `tool_call_id` changed | 4.3 |
+| `tool_failed: Producer tool <name> returned status ...` | Tool name or tool arguments changed | 4.3 |
+| `no_file: Clip ... has no audio file yet` for a complete song | Clip record fields changed | 4.4 |
+| `no_session_id: ...` | `/conversation/create` changed | 4.3 |
+| Only one tool fails with `http_4xx: ...` | One path or one request body changed | 4.2 |
+| `Runtime result has schema ...` or `bad_state: ...` | The host and the runtime do not agree on the interface | 2 |
+
+Errors from the runtime start with a code (`code: message`). `src/jobs.rs` adds a note when a failed step possibly started a job.
 
 ## 2. Where the contract lives
 
 - `ts/session.ts`: the session cookie name, the `base64-` prefix, the chunk order, and the fields `access_token`, `expires_at`, `user.id`, and `user.email`.
 - `ts/api.ts`: `API_BASE`, the `Authorization` header, the stream URL `/messages/<job_id>/stream` with `last_id` and `tool_progress`, the event fields `id`, `event`, and `data`, and the end events `final` and `error`.
 - `ts/check_auth.ts`: the sign-in check with `GET /users/me`.
-- `ts/index.ts`: the `window.__flowMusicMcp` object. `src/engine.rs` calls its methods by name, so keep the names `checkAuth`, `api`, `readStream`, `upload`, `beginBinaryRead`, `readBinaryChunk`, `closeBinaryRead`, `probeRoutes`, and `uuidV5`.
-- `src/config.rs`: `APP_ORIGIN`, `APP_URL`, and `LOGIN_URL`.
-- `src/producer.rs`: `/producer/tool-call`, `/conversation`, `/conversation/create`, `POST /clips`, the `tool-return` part, the clip fields `duration.status`, `clip_id`, `clip_outputs`, and `stems`, and the model selection. `selected_model` reads the model list (`GET /__api/models`) and returns the default model, or the `model` parameter of a tool. `client_context` and the audio upload send this name as `selected_model`. `SONG_PLAN_MODEL` ("Lyria 4") is the model for which the page uses the song plan tools. The `api-model` check of `doctor` shows the default model.
-- `src/song_plan.rs`: `lyria__write_song_plan` (`user_intent`, `reference_clip_ids`, `lyrics`, `region_edits`, `title`, and `song_plan_id` in the return) and `lyria__generate_song` (`song_plan_id`, `prompt_strength`, `seed`, `instruction`, `image_id`). Find them in the page bundle near `generateWithLyriaAgent` and `writeSongPlanArgs`.
-- `src/generation.rs`, `src/edits.rs`, `src/chat.rs`: the Producer tool names (`audio__create_song`, `lyrics__create`, `lyrics__register`, `lyrics__edit`, `audio__render_edit`, `audio__split_stems`, `video__create_social_video`, `video__propose_music_video`, `video__create_music_video`), their arguments, and `/recipes/create`.
-- `src/library.rs`: `/clips/*`, `/conversations/*`.
-- `src/collections.rs`: `/users/*/playlists`, `/playlists/*`, `/spaces/get`, `/space/*`.
-- `src/chat.rs`: `/music-videos/get`, `/music-video/*`.
-- `src/uploads.rs`: `/image/upload`, `/producer/upload-audio` and its status check.
-- `src/download.rs`: the clip fields `audio_url`, `wav_url`, `op_type`, `title`, and `/download/audio/<id>?format=mp3`.
-- `src/service.rs`: `/billing/credits`, `/billing/subscription`, and the video URL fields.
+- `ts/index.ts`: the `window.__flowMusicMcp` object. `src/` calls `checkAuth`, `musicJobStep`, `musicQuery`, `musicDoctor`, `beginBinaryRead`, `readBinaryChunk`, and `closeBinaryRead` by name. Keep the old methods `api`, `readStream`, `upload`, `probeRoutes`, and `uuidV5` for `flow-music-mcp` 1.6.0, which calls them.
+- `ts/music_protocol.ts`: the result schema (`SCHEMA`), the error codes, and the `sent`, `retryable`, and `confirmed` flags. Results are a public contract: add fields, but do not rename or remove fields without a new `SCHEMA` and a host change.
+- `ts/music_http.ts`: the request helper, the HTTP error codes, and the job stream slices.
+- `ts/music_models.ts`: the model list (`GET /models`, 10 minute cache), the default model, and `SONG_PLAN_MODELS` ("Lyria 4"), the models for which the page uses the song plan tools.
+- `ts/music_producer.ts`: `/producer/tool-call`, `/conversation`, `/conversation/create`, the `client_context` fields, the `tool-return` part, and the chat stream parts.
+- `ts/music_args.ts`: the tool arguments: `audio__create_song`, `lyria__write_song_plan` (`user_intent`, `reference_clip_ids`, `lyrics`, `region_edits`, `title`), `lyria__generate_song` (`song_plan_id`, `prompt_strength`, `seed`, `instruction`, `image_id`), the recipe nodes (`ExtendSection`, `ReplaceSection`, `CoverSong`), and the music video inputs. Find the song plan tools in the page bundle near `generateWithLyriaAgent` and `writeSongPlanArgs`.
+- `ts/music_jobs.ts`: the job kinds and their steps: which step submits, the poll intervals, `/recipes/create`, the video status, and the audio upload status check. The job state (`v: 1`) goes to the host and comes back. A new runtime must read the state of the old runtime, or return `bad_state` with `sent: false`.
+- `ts/music_clips.ts`: `POST /clips`, the clip fields `duration.status`, `audio_url`, `wav_url`, `op_type`, `clip_id`, `clip_outputs`, and `stems`, and the download items (`/download/audio/<id>?format=mp3`).
+- `ts/music_lyrics.ts`: the lyrics ID namespace and the lyrics text cache in the local storage of the page.
+- `ts/music_queries.ts`: the immediate actions of `music_songs`, `music_sessions`, `music_playlists`, `music_spaces`, `music_video`, `music_download`, and the account (`/billing/*`).
+- `ts/contract.ts` and `ts/music_doctor.ts`: `API_ROUTES`, the field probes, and the `doctor` checks.
+- `src/config.rs`: `APP_ORIGIN`, `APP_URL`, and `LOGIN_URL`. `src/auth.rs`: the cookie name for the sign-in window.
+- `src/jobs.rs`, `src/client.rs`, `src/download.rs`: the host safety rules (time-outs, poll limits, no retry of a submit step, download path checks). A front-end change does not change these files.
 - `docs/en/architecture.md`: the description of the request flow. Update it, and the `zh-CN` and `ja` guides, when the flow changes.
 
-To list all paths, run `grep -rnoE '"/[a-z_-]+[^"]*"' src/*.rs`.
+To list all paths, run `grep -rnoE '"/[a-z_-]+[^"]*"|`/[a-z_-]+[^`]*`' ts/*.ts`.
 
 ## 3. Type-check, build, and smoke-test the runtime
 
@@ -79,7 +86,7 @@ Do these steps first, before and after each change to `ts/`.
      r.checkAuth().then(a=>console.log(JSON.stringify(a)))'
    ```
 
-   The output must list the six methods, and `checkAuth` must return `signed_in: false`, `has_session: false`, and `status: 0`.
+   The output must list the methods of section 2, and `checkAuth` must return `signed_in: false`, `has_session: false`, and `status: 0`.
 5. Run `cargo build --locked`. `build.rs` bundles `ts/index.ts` again and `src/engine.rs` embeds it.
 
 ## 4. Check the live page
@@ -96,13 +103,13 @@ Use a copy of the home directory, and a test server with the built binary and `-
 
 1. Open the page with the `Network` domain enabled, and use the website: open the library, a song, a playlist, a Space, a session, and the billing page. Record the method, the path below `/__api`, the request body, and the response keys of each request.
 2. Compare each path and body with the list in section 2. Compare the response keys that the Rust code reads: for example `data` in `/billing/*`, `clips` in `POST /clips`, `job_id` in tool calls, and `conversation_id` in `/conversation/create`.
-3. Call read-only paths directly with the runtime: `await window.__flowMusicMcp.api("GET", "/users/me")`. Only send `GET` requests and the read-only `POST /clips` this way.
+3. Call read-only actions directly with the runtime: `await window.__flowMusicMcp.musicQuery({schema: 1, tool: "songs", input: {action: "list"}})` or `await window.__flowMusicMcp.musicDoctor({signed_in: true})`. Do not start a job with `musicJobStep` this way, because the first step after the input check can spend credits.
 
 ### 4.3 Producer tools and job streams
 
 1. Start one action on the website that uses a Producer tool, and record the `POST /__api/producer/tool-call` body: `part.tool_name`, `part.args`, `part.part_kind`, `part.tool_call_id`, and `client_context`.
 2. Record the stream `GET /__api/messages/<job_id>/stream`. Check the event names (`conversation_id`, `final`, `error`), `data.parts` and `data.part`, and the `tool-return` part with `tool_call_id` and `content.status`.
-3. Compare the tool names and arguments with `src/generation.rs`, `src/edits.rs`, and `src/chat.rs`. Ask the user before you start an action that spends credits (section 5).
+3. Compare the tool names and arguments with `ts/music_args.ts`, `ts/music_jobs.ts`, and `ts/music_producer.ts`. Ask the user before you start an action that spends credits (section 5).
 
 ### 4.4 Clip records
 
@@ -123,7 +130,7 @@ Delete, privacy, and `music_login` (`logout`) change the user's account or libra
 
 ## 6. Fix and verify
 
-1. Change only the paths, keys, and names that changed. Keep fixed API paths in Rust. Do not add a generic API or tool-call pass-through tool.
+1. Change only the paths, keys, and names that changed, in `ts/`. Keep fixed API paths in the runtime, and add each new path to `ts/contract.ts`. Do not add a generic API or tool-call pass-through tool or runtime method.
 2. Run section 3 again.
 3. Stop the test server, and run `flow-music-mcp --home <copy> doctor --json`. `doctor` needs the lock of the home directory, thus it cannot check the sign-in while the server runs. `sign-in` must be `ok`. Then start the test server again and call `music_status` with `probe: true`. `signed_in` must be `true`, and `credits` and `plan` must not be `null`.
 4. Run the read-only tools in section 5. Then, with the user's approval, run one item for each changed path: for example `music_generate` with a short length, `music_stems`, or `music_upload`. Each item must finish, not only start. Download the result and check the file.
@@ -140,10 +147,10 @@ Delete, privacy, and `music_login` (`logout`) change the user's account or libra
 
 ### Release without a new `flow-music-mcp` version
 
-When the fix changes only `ts/` and `src/` calls no new runtime method, release it as a signed runtime package from the `flow-music-mcp-runtime` repository. Running `flow-music-mcp` servers then load it without a restart.
+When the fix changes only `ts/` and `src/` calls no new runtime method, release it as a signed runtime package from the `flow-music-mcp-runtime` repository. Running `flow-music-mcp` servers then load it without a restart. This is the usual path.
 
-1. Make the same `ts/` change in `flow-music-mcp-runtime`, and increase `COMPAT_VERSION` in `ts/compat_version.ts`.
+1. Make the same `ts/` change in `flow-music-mcp-runtime`, with a `fix(runtime): ...` commit. Do not change `COMPAT_VERSION`: `release-please` sets it.
 2. Open a pull request there. Its CI copies `ts/` into `flow-music-mcp` `main` and runs `cargo xtask check` and `cargo build`.
-3. When the pull request merges, CI drafts the release `vX.Y.Z`. The owner signs and publishes it with `npm run sign-release -- vX.Y.Z` on the signing computer.
+3. When the pull request merges, `release-please` opens a release pull request. When that merges, CI signs and publishes the release `vX.Y.Z`.
 4. Check one running server: `runtime_package.active.version` in the status tool shows the new version after the next update check (at most 6 hours), or at once after a restart. `flow-music-mcp doctor` checks at once.
 5. Before the next `flow-music-mcp` release, run `npm run sync-host -- <path to flow-music-mcp>` in `flow-music-mcp-runtime` and commit the copied `ts/` in `flow-music-mcp`.
