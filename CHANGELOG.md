@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.6.0...v1.7.0) (2026-12-21)
+
+
+### Features
+
+* **flow:** let the runtime own all front-end details ([880b633](https://github.com/ByteLandTechnology/flow-music-mcp/commit/880b6337c50522aa8d3a6984754a1b043f183810))
+
 ## [1.6.0](https://github.com/ByteLandTechnology/flow-music-mcp/compare/v1.5.0...v1.6.0) (2026-12-20)
 
 
