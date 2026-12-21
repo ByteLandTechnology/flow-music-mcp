@@ -152,7 +152,7 @@ Queue a song generation job with Lyria (spends credits). Give a sound prompt, an
 | `instrumental` | boolean | no | Make an instrumental song without vocals (default false). |
 | `length_s` | integer | no | Length hint in seconds. The model can make a different length. |
 | `lyrics` | string | no | Lyrics text. The model uses the lyrics as guidance and can change them. Omit for model-written lyrics. |
-| `lyrics_id` | string | no | Lyrics ID from `music_lyrics`. When set, the tool ignores `lyrics` and `length_s`. A song plan model ("Lyria 4") needs the lyrics text: the ID works only for a `music_lyrics` job of the same process. |
+| `lyrics_id` | string | no | Lyrics ID from `music_lyrics`. When set, the tool ignores `lyrics`. Models other than "Lyria 4" also ignore `length_s`. A song plan model ("Lyria 4") needs the lyrics text: the page keeps the texts of the last 200 `music_lyrics` jobs, thus the ID works only for these jobs. |
 | `model` | string | no | Model name from the model selector of the site, for example "Lyria 4". Default: the default model of the site. |
 | `prompt` | string | yes | Sound description: genre, instruments, mood, and vocal style. |
 | `seed` | integer | no | Seed for repeatable results. |

@@ -152,7 +152,7 @@ Google Flow Music 没有公开 API。各工具调用的是 Web 应用的内部 A
 | `instrumental` | boolean | 否 | 创作不含人声的纯音乐歌曲（默认 false）。 |
 | `length_s` | integer | 否 | 以秒为单位的时长提示。模型可能生成不同的时长。 |
 | `lyrics` | string | 否 | 歌词文本。模型将歌词作为参考，并可能修改歌词。省略时由模型撰写歌词。 |
-| `lyrics_id` | string | 否 | 来自 `music_lyrics` 的歌词 ID。设置后，该工具会忽略 `lyrics` 和 `length_s`。歌曲方案模型（"Lyria 4"）需要歌词文本：只有同一进程中 `music_lyrics` 任务返回的 ID 可用。 |
+| `lyrics_id` | string | 否 | 来自 `music_lyrics` 的歌词 ID。设置后，该工具会忽略 `lyrics`；"Lyria 4" 以外的模型还会忽略 `length_s`。歌曲方案模型（"Lyria 4"）需要歌词文本：页面保存最近 200 个 `music_lyrics` 任务的歌词文本，因此只有这些任务返回的 ID 可用。 |
 | `model` | string | 否 | 网站模型选择器中的模型名，例如 "Lyria 4"。默认值：网站的默认模型。 |
 | `prompt` | string | 是 | 声音描述：曲风、乐器、情绪和演唱风格。 |
 | `seed` | integer | 否 | 用于获得可重复结果的种子。 |
