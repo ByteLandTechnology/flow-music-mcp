@@ -18,7 +18,7 @@ The command `cargo xtask ci` checks most of these rules.
 - `ChromeEngine` launches Chrome or Chromium on demand with a persistent `0700` user-data directory at `<home>/chrome-profile` and connects over local Chrome DevTools Protocol (CDP).
 - `ChromeEngine` runs headless CDP Chrome (`--headless=new`) during background operations and opens standard visible Chrome without CDP flags during interactive Google Sign-In in `music_login`.
 - Keep the Google Flow Music session only in the persistent Chrome profile. Do not save or restore session cookies in files.
-- Send internal API requests only from the page on `https://www.flowmusic.app` through the embedded runtime. Use fixed API paths in Rust. Do not add a generic API or tool-call pass-through tool.
+- Send internal API requests only from the page on `https://www.flowmusic.app` through the embedded runtime. Keep the fixed API paths, the Producer tool names, the request bodies, and the response fields in the runtime (`ts/`), not in `src/`. Do not add a generic API or tool-call pass-through tool.
 - Pin Google Flow Music and `ChromeEngine` sessions to the English interface (`hl=en` and `en-US`).
 - Run generation, lyrics, edit, stem, video, and chat jobs one at a time through `JobQueue`. Do not retry a job automatically, because jobs spend credits.
 - Write `flow-music-mcp.db` and `flow-music-mcp.lock` with `0600` permissions, and create `<home>/chrome-profile` with `0700` permissions on Unix.
@@ -41,8 +41,10 @@ The command `cargo xtask ci` checks most of these rules.
 ## Google Flow Music front-end compatibility
 
 - When a `flowmusic.app` front-end update breaks a tool, or before you support a new front end, follow `.claude/skills/flow-music-frontend-compat/SKILL.md` to check the runtime, the session cookie, the API paths and response shapes, and to fix and release.
-- Keep `API_ROUTES` in `src/contract.rs` equal to the internal API routes that `src/` and `ts/` call. `cargo xtask api-routes` checks this rule.
-- When a tool starts to read a response field of a read-only request, add the field to the probes in `src/contract.rs`.
+- `src/` knows no detail of the Google Flow Music front end. It calls only the fixed runtime methods `checkAuth`, `musicJobStep`, `musicQuery`, `musicDoctor`, and the binary transfer methods. `src/` keeps only the safety rules: time limits, no repeat of a step that can spend credits, the sign-in reload, the download checks, and the file limits.
+- `src/jobs.rs` gives the job state of `musicJobStep` back to the runtime without reading it. Do not read or change that state in `src/`.
+- Keep `API_ROUTES` in `ts/contract.ts` equal to the internal API routes that `ts/` calls. `src/` must call no route. `cargo xtask api-routes` checks these rules.
+- When the runtime starts to read a response field of a read-only request, add the field to the probes in `ts/contract.ts`.
 - Keep the `doctor` contract checks read-only. Do not add a probe that starts a job, changes a record, or spends credits.
 - The `flow-music-mcp-runtime` repository is the source of the files in `ts/`. Change the browser runtime there first, release a signed package, and then copy `ts/` from that release into this repository before a `flow-music-mcp` release.
 - `ts/compat_version.ts` holds the package version and the interface version of `window.__flowMusicMcp`. When `src/` calls a new runtime method, increase the minor interface version in `flow-music-mcp-runtime` and set the same minor version in `HOST_API` in `src/compat.rs`. When a method or its arguments or results change, increase the major version in both places.

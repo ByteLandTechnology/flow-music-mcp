@@ -9,10 +9,10 @@ This guide explains how `flow-music-mcp` works.
 | MCP adapter | `src/mcp.rs` | Registers 18 tools and the `music://downloads/...` resources with `rmcp`. Slow tools return `pending: true` after 45 seconds. |
 | Service | `src/service.rs` | Routes tools, queues jobs, and serves downloads and resources. |
 | `ChromeEngine` | `src/engine.rs`, `src/chrome.rs`, `src/cdp.rs` | Starts Chrome, keeps one page on the application origin, and runs the page runtime. |
-| Page runtime | `ts/*.ts` | Reads the session of the page and sends API requests, stream reads, uploads, and binary downloads. |
-| API client | `src/client.rs` | Calls the page runtime and refreshes an expired session once by a page reload. |
-| Producer layer | `src/producer.rs` | Sends Producer tool calls and chat messages, follows job streams, and waits for clips to render. |
-| Domain modules | `src/generation.rs`, `src/edits.rs`, `src/chat.rs`, `src/library.rs`, `src/collections.rs`, `src/uploads.rs` | Build the requests for each tool. |
+| Page runtime | `ts/*.ts` | Knows all front-end details: API routes, Producer tool names, request bodies, stream events, and clip states. Runs each job one step at a time (`musicJobStep`), runs immediate actions (`musicQuery`), and checks the API contract (`musicDoctor`). |
+| API client | `src/client.rs` | Calls the page runtime, checks the result schema, and refreshes an expired session once by a page reload. |
+| Job loop | `src/jobs.rs` | Calls `musicJobStep` until the job is done. Applies the safety rules: timeouts, poll interval limits, and no retry of a step that can start a job. |
+| Domain modules | `src/generation.rs`, `src/edits.rs`, `src/chat.rs`, `src/library.rs`, `src/collections.rs`, `src/uploads.rs` | Define the tool parameters and give them to the runtime. |
 | `JobQueue` | `src/queue.rs` | Runs credit-spending jobs one at a time. |
 | Storage | `src/db.rs`, `src/download.rs`, `src/media_files.rs` | Saves files in `<home>/downloads` and indexes them in SQLite. |
 
@@ -37,22 +37,37 @@ The access token expires after about one hour. When the runtime finds an expired
 
 The internal API is at `https://www.flowmusic.app/__api/...`. Each request carries `Authorization: Bearer <access token>`. The runtime sends all requests with `fetch` from the page, thus the requests have the same origin, cookies, and browser identity as the website.
 
-The Rust side uses only fixed API paths. No tool can send a request to a path that a caller selects.
+The Rust side knows no API path. The runtime sends requests only to its own fixed routes (`ts/contract.ts`). No tool can send a request to a path that a caller selects. A file download from the API must have a path that `src/client.rs` accepts, and a file download from a public URL must use HTTPS.
+
+## Job steps
+
+The runtime owns each credit-spending job. The Rust side calls `musicJobStep` again and again:
+
+1. The first call gives the job kind (`generate`, `lyrics`, `edit`, `stems`, `chat`, `video_create`, or `upload`) and the tool input. The runtime checks the input and returns the job state.
+2. Each next call gives back the last job state. The Rust side does not read the state, thus the job continues after a page reload or a runtime update.
+3. Each result has `schema: 1`, a `state` (`pending`, `done`, or `failed`), a poll interval, the progress text, and the session ID. A done result gives the tool result and the files to download.
+
+Safety rules in `src/jobs.rs`:
+
+- When a step can start a job on the site (`submits_next`), the Rust side never sends it again after an error, unless the runtime says that the request was not sent (`sent: false`). The error then says that the job possibly started.
+- The Rust side retries a read step up to 4 times.
+- A job stops after 30 minutes (a chat message: its timeout plus 15 minutes, an upload: 10 minutes). The error then starts with `outcome_unknown`.
+- The poll interval stays between 250 ms and 5 seconds.
 
 ## Producer tool calls
 
-Song creation, edits, stems, lyrics, and videos are Producer tools:
+The runtime does these steps for the song, edit, stem, lyrics, and video tools:
 
 1. `POST /__api/producer/tool-call` sends one tool call and returns a `job_id`.
 2. `GET /__api/messages/<job_id>/stream` sends server-sent events. The runtime reads the stream in slices of 20 seconds and continues with `last_id`.
 3. The `tool-return` part with the same `tool_call_id` carries the result, for example the new clip IDs.
-4. A clip can still render after the tool return. The server polls `POST /__api/clips` until the audio of each clip is complete.
+4. A clip can still render after the tool return. The runtime polls `POST /__api/clips` until the audio of each clip is complete.
 
 Edits use recipes. `POST /__api/recipes/create` stores three nodes: the input clip, an `ExtendSection`, `ReplaceSection`, or `CoverSong` node, and the output. Then the `audio__render_edit` tool renders the recipe.
 
 `music_generate` builds the same arguments as the compose form of the website. The BPM goes into the sound prompt, and the length goes into the lyrics as an `[End - m:ss]` marker. The lyrics ID is the UUID version 5 of the lyrics text, and the lyrics text goes in the client context. The model uses lyrics, BPM, and length as guidance.
 
-Each Producer request sends the default model of the site (`GET /__api/models`) as `selected_model`, as the page does. A tool can name a different model with `model`. When the model is "Lyria 4", `music_generate` and `music_edit` use the song plan tools of the page: `lyria__write_song_plan` writes a plan from one user intent, the lyrics text, the reference clips, and the time regions to change, and `lyria__generate_song` renders the plan. For other models, the tools use `audio__create_song` and recipes with `audio__render_edit`.
+Each Producer request sends the default model of the site (`GET /__api/models`) as `selected_model`, as the page does. A tool can name a different model with `model`. When the model is "Lyria 4", `music_generate` and `music_edit` use the song plan tools of the page: `lyria__write_song_plan` writes a plan from one user intent, the lyrics text, the reference clips, and the time regions to change, and `lyria__generate_song` renders the plan. For other models, the tools use `audio__create_song` and recipes with `audio__render_edit`. The page keeps the texts of the lyrics that `music_lyrics` wrote in its local storage, thus a later `lyrics_id` can find the text.
 
 `music_chat` sends `POST /__api/conversation`. The Producer agent selects tools by itself, thus a chat message can spend credits.
 

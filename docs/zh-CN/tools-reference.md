@@ -30,14 +30,14 @@ Google Flow Music 没有公开 API。各工具调用的是 Web 应用的内部 A
 
 | 检查 | 命令 | 登录 | 检查内容 |
 | :--- | :--- | :--- | :--- |
-| 路由清单 | `cargo xtask api-routes` | 不需要，离线 | `src/contract.rs` 中的 `API_ROUTES` 与 `src/` 和 `ts/` 实际调用的 API 路由一致。`cargo xtask check` 与 `cargo xtask ci` 包含此项检查。 |
+| 路由清单 | `cargo xtask api-routes` | 不需要，离线 | `ts/contract.ts` 中的 `API_ROUTES` 与 `ts/` 实际调用的 API 路由一致，且 `src/` 不调用任何 API 路由。`cargo xtask check` 与 `cargo xtask ci` 包含此项检查。 |
 | `api-routes` | `flow-music-mcp doctor` | 不需要 | 页面向 `API_ROUTES` 中的每条路由发送一个不带凭据的 GET 请求。若某条路由返回的 HTTP 状态码与不存在的路由相同，则检查失败。对于带 ID 的路由，该状态码也可能表示没有记录使用探测 ID，因此检查只将其报告为未确认，不会失败。 |
 | `api-fields` | `flow-music-mcp doctor` | 需要 | 页面读取账户、积分、套餐、各列表的第一页、一首歌曲和一个会话。若请求失败，或代码读取的响应字段缺失或类型不同，则检查失败。对歌曲而言，这包括 `duration.status` 字段，以及状态为 `completed` 时的 `audio_url` 字段，因为任务会等待这些字段。 |
 | `api-model` | `flow-music-mcp doctor` | 需要 | 页面读取模型列表（`GET /__api/models`）。与页面一样，Producer 请求把列表中的默认模型作为所选模型发送。该检查显示这个模型及其使用的歌曲工具："Lyria 4" 使用 `lyria__write_song_plan` 和 `lyria__generate_song`，其他模型使用 `audio__create_song` 和 `audio__render_edit`。若响应中没有模型名，则检查失败。若没有模型带默认标记，则报告 `warn`。 |
 
-下列值没有任何检查读取，因为站点没有返回它们的请求：`src/producer.rs` 中客户端上下文的其他字段、`src/generation.rs` 中歌词标识符的命名空间，以及 `src/chat.rs` 中“music”视频的积分估算。前端更新后若任务失败，请将它们与页面脚本对比。
+下列值没有任何检查读取，因为站点没有返回它们的请求：`ts/music_producer.ts` 中客户端上下文的其他字段、`ts/music_lyrics.ts` 中歌词标识符的命名空间，以及 `ts/music_args.ts` 中“music”视频的积分估算。前端更新后若任务失败，请将它们与页面脚本对比。
 
-运行 `doctor` 前请先停止 MCP 客户端，因为两个 `flow-music-mcp` 进程不能同时使用同一个数据目录。每项失败的检查都会指出具体的路由或字段。修复时，请在 `https://www.flowmusic.app` 上用浏览器开发者工具的网络面板找到新的路由或字段，修改代码和 `src/contract.rs`，然后重新运行检查。
+运行 `doctor` 前请先停止 MCP 客户端，因为两个 `flow-music-mcp` 进程不能同时使用同一个数据目录。每项失败的检查都会指出具体的路由或字段。修复时，请在 `https://www.flowmusic.app` 上用浏览器开发者工具的网络面板找到新的路由或字段，修改 `ts/` 中的运行时和 `ts/contract.ts`，然后重新运行检查。运行时的新版本无需发布新的 `flow-music-mcp` 即可送达用户。
 
 `Flow Music Contracts` 工作流每 6 小时在未登录状态下运行路由清单检查和 `doctor`，并把结果表写入运行摘要。定时运行失败时，它会创建或更新议题 `Google Flow Music front-end drift`；之后的运行通过时，它会关闭该议题。
 
