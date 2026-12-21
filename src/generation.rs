@@ -23,7 +23,8 @@ pub(crate) struct GenerateParams {
     pub(crate) prompt: String,
     /// Lyrics text. The model uses the lyrics as guidance and can change them. Omit for model-written lyrics.
     pub(crate) lyrics: Option<String>,
-    /// Lyrics ID from `music_lyrics`. When set, the tool ignores `lyrics` and `length_s`.
+    /// Lyrics ID from `music_lyrics`. When set, the tool ignores `lyrics`. Models other than
+    /// "Lyria 4" also ignore `length_s`.
     pub(crate) lyrics_id: Option<String>,
     /// Make an instrumental song without vocals (default false).
     pub(crate) instrumental: Option<bool>,
