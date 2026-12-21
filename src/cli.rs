@@ -411,7 +411,8 @@ fn skipped_live_checks(detail: &str) -> Vec<Value> {
 
 /// Checks the sign-in status and the front-end contract in one headless Chrome session.
 ///
-/// The `api-routes` check needs no sign-in. The `api-fields` and `api-model` checks run only with a session.
+/// The browser runtime gives the contract checks. The `api-routes` check needs no sign-in. The
+/// `api-fields` and `api-model` checks run only with a session.
 async fn check_live(locked: bool) -> Vec<Value> {
     if !locked {
         return skipped_live_checks(
@@ -436,27 +437,9 @@ async fn check_live(locked: bool) -> Vec<Value> {
                     false,
                 ),
             };
-        let routes = contract::check_routes(&engine).await;
-        let (fields, model) = if signed_in {
-            (
-                contract::check_fields(&engine).await,
-                contract::check_model(&engine).await,
-            )
-        } else {
-            (
-                check(
-                    "api-fields",
-                    "skip",
-                    "Not signed in; the response field check needs a session",
-                ),
-                check(
-                    "api-model",
-                    "skip",
-                    "Not signed in; the model check needs a session",
-                ),
-            )
-        };
-        Ok(vec![sign_in, routes, fields, model])
+        let mut checks = vec![sign_in];
+        checks.extend(contract::check_contract(&engine, signed_in).await);
+        Ok(checks)
     })
     .await;
     match result {
