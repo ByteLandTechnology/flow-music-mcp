@@ -27,7 +27,7 @@ pub(crate) const PACKAGE_NAME: &str = "flow-music-mcp-runtime";
 /// Interface version `(MAJOR, MINOR)` of `window.__flowMusicMcp` that this binary calls.
 ///
 /// A package must have the same major version and the same or a higher minor version.
-const HOST_API: (u32, u32) = (1, 0);
+const HOST_API: (u32, u32) = (1, 1);
 
 /// Base64 Ed25519 public keys (32 raw bytes each) that can sign a package.
 const PUBLIC_KEYS: &[&str] = &["eF34XCTuIjTfWCFG9GcUp1JUBoBYtcM49kXLctHzmBw="];

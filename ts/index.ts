@@ -6,6 +6,9 @@
 import { api, probeRoutes, readStream, upload } from "./api";
 import { beginBinaryRead, closeBinaryRead, readBinaryChunk } from "./binary";
 import { checkAuth } from "./check_auth";
+import { musicDoctor } from "./music_doctor";
+import { musicJobStep } from "./music_jobs";
+import { musicQuery } from "./music_queries";
 import { uuidV5 } from "./uuid";
 
 /** Methods that the Rust engine calls through CDP `Runtime.evaluate`. */
@@ -28,6 +31,12 @@ interface MusicRuntime {
   probeRoutes: typeof probeRoutes;
   /** Computes a UUID version 5 value. */
   uuidV5: typeof uuidV5;
+  /** Runs one bounded step of a queued music job (interface 1.1). */
+  musicJobStep: typeof musicJobStep;
+  /** Runs one immediate tool action (interface 1.1). */
+  musicQuery: typeof musicQuery;
+  /** Runs the live contract checks of `doctor` (interface 1.1). */
+  musicDoctor: typeof musicDoctor;
 }
 
 declare global {
@@ -48,5 +57,8 @@ if (!window.__flowMusicMcp) {
     closeBinaryRead,
     probeRoutes,
     uuidV5,
+    musicJobStep,
+    musicQuery,
+    musicDoctor,
   };
 }

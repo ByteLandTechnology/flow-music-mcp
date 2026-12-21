@@ -3,9 +3,9 @@
 
 //! Media downloads into `<home>/downloads` and SQLite indexing.
 //!
-//! Song, stem, and cover files have public storage URLs, thus the server streams
-//! them directly. MP3 conversions need the session, thus the page runtime fetches
-//! them through the internal API.
+//! The browser runtime finds the files of a clip or a video. Files with a public HTTPS URL
+//! stream directly to the server. Files that need the session (for example MP3
+//! conversions) come through the page runtime in chunks.
 
 use anyhow::{Context, Result};
 use std::path::Path;
@@ -199,64 +199,58 @@ pub(crate) async fn download_target(
     .await
 }
 
-/// Audio formats that `music_download` and queued jobs can save.
-pub(crate) const AUDIO_FORMATS: [&str; 3] = ["m4a", "wav", "mp3"];
-
-/// Returns the normalized audio format, or an error for an unknown format.
-pub(crate) fn audio_format(raw: Option<&str>) -> Result<&'static str> {
-    let wanted = raw.unwrap_or("m4a").trim().to_ascii_lowercase();
-    AUDIO_FORMATS
-        .iter()
-        .copied()
-        .find(|f| *f == wanted)
-        .ok_or_else(|| anyhow::anyhow!("Unknown audio format '{}'. Use m4a, wav, or mp3.", wanted))
+/// Returns the text of the string field `key` of a runtime download item.
+fn item_str(item: &serde_json::Value, key: &str) -> Option<String> {
+    str_at(item, &format!("/{key}"))
 }
 
-/// Builds the download target for the audio of `clip` in `format` (`m4a`, `wav`, or `mp3`).
-pub(crate) fn clip_audio_target(clip: &serde_json::Value, format: &str) -> Result<DownloadTarget> {
-    let id = str_at(clip, "/id").ok_or_else(|| anyhow::anyhow!("Clip record has no id"))?;
-    let source = match format {
-        "wav" => DownloadSource::PublicUrl(
-            str_at(clip, "/wav_url")
-                .ok_or_else(|| anyhow::anyhow!("Clip {} has no WAV file yet", id))?,
-        ),
-        "mp3" => DownloadSource::Api(format!("/download/audio/{id}?format=mp3")),
-        _ => DownloadSource::PublicUrl(
-            str_at(clip, "/audio_url")
-                .ok_or_else(|| anyhow::anyhow!("Clip {} has no audio file yet", id))?,
-        ),
+/// Builds a download target from one download item of the browser runtime.
+///
+/// The runtime gives either a public `url` or an internal `api_path`. A public URL must use
+/// HTTPS. An API path goes through the page runtime and the path check of [`MusicClient`].
+pub(crate) fn item_target(item: &serde_json::Value) -> Result<DownloadTarget> {
+    let id = item_str(item, "id").ok_or_else(|| anyhow::anyhow!("A download item has no id"))?;
+    let media = match item_str(item, "media").as_deref() {
+        Some("audio") => MediaKind::Audio,
+        Some("video") => MediaKind::Video,
+        Some("image") => MediaKind::Image,
+        other => anyhow::bail!("Download item {} has the unknown media {:?}", id, other),
     };
-    let is_stem = str_at(clip, "/op_type").as_deref() == Some("audio__split_stems");
+    let kind = match item_str(item, "kind").as_deref() {
+        Some(k @ ("audio" | "stem" | "video" | "image")) => k.to_string(),
+        other => anyhow::bail!("Download item {} has the unknown kind {:?}", id, other),
+    };
+    let source = match (item_str(item, "url"), item_str(item, "api_path")) {
+        (Some(url), _) => {
+            anyhow::ensure!(
+                url.starts_with("https://"),
+                "Download item {} has a URL that does not use HTTPS",
+                id
+            );
+            DownloadSource::PublicUrl(url)
+        }
+        (None, Some(path)) => DownloadSource::Api(path),
+        (None, None) => anyhow::bail!("Download item {} has no URL", id),
+    };
     Ok(DownloadTarget {
-        name: str_at(clip, "/title").unwrap_or_else(|| id.clone()),
+        name: item_str(item, "name").unwrap_or_else(|| id.clone()),
         id,
-        kind: if is_stem { "stem" } else { "audio" }.to_string(),
-        media: MediaKind::Audio,
-        prompt: str_at(clip, "/operation/sound_prompt"),
-        session_id: str_at(clip, "/operation/conversation_id"),
+        kind,
+        media,
+        prompt: item_str(item, "prompt"),
+        session_id: item_str(item, "session_id"),
         session_title: None,
-        created_at: str_at(clip, "/created_at"),
+        created_at: item_str(item, "created_at"),
         source,
     })
 }
 
-/// Builds the download target of the music video `id` with the public file `url`.
-pub(crate) fn video_target(
-    id: &str,
-    url: String,
-    session_id: Option<String>,
-    created_at: Option<String>,
-) -> DownloadTarget {
-    DownloadTarget {
-        id: id.to_string(),
-        name: id.to_string(),
-        kind: "video".to_string(),
-        media: MediaKind::Video,
-        prompt: None,
-        session_id,
-        session_title: None,
-        created_at,
-        source: DownloadSource::PublicUrl(url),
+/// Returns "1 file" or "N files".
+pub(crate) fn item_count(count: usize) -> String {
+    if count == 1 {
+        "1 file".to_string()
+    } else {
+        format!("{count} files")
     }
 }
 
@@ -271,16 +265,15 @@ pub(crate) struct BatchDownload {
     pub(crate) errors: Vec<String>,
 }
 
-/// Downloads the audio of every clip in `clips` in `format` and continues after failures.
-pub(crate) async fn download_clips(
+/// Downloads every runtime download item in `items` and continues after failures.
+pub(crate) async fn download_items(
     client: &MusicClient,
     db: &MusicDb,
-    clips: &[serde_json::Value],
-    format: &str,
+    items: &[serde_json::Value],
 ) -> BatchDownload {
     let mut out = BatchDownload::default();
-    for clip in clips {
-        let res = match clip_audio_target(clip, format) {
+    for item in items {
+        let res = match item_target(item) {
             Ok(target) => download_target(client, db, target).await,
             Err(e) => Err(e),
         };

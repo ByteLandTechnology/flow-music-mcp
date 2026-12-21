@@ -13,20 +13,19 @@ use std::sync::Arc;
 
 use crate::auth::{self, LoginParams};
 use crate::chat::{self, ChatParams, VideoAction, VideoParams};
-use crate::client::{MusicClient, str_at};
+use crate::client::MusicClient;
 use crate::collections::{self, PlaylistsParams, SpacesParams};
 use crate::config;
 use crate::db::{
     DOWNLOAD_ASSET_RESOURCE_PREFIX, DOWNLOAD_RESOURCE_PREFIX, DownloadRecord, DownloadsAction,
     DownloadsParams, MusicDb, effective_mime_type,
 };
-use crate::download::{self, DownloadSource, DownloadTarget};
+use crate::download;
 use crate::edits::{self, EditParams, StemsParams};
 use crate::engine::{ChromeEngine, ENGINE_NAME};
 use crate::generation::{self, GenerateParams, LyricsParams};
 use crate::library::{self, SessionsParams, SongsParams};
-use crate::media_files::{self, MediaKind};
-use crate::producer::fetch_clips;
+use crate::media_files;
 use crate::queue::{JobKind, JobQueue, JobRunner, JobView, MusicJob, WaitParams};
 use crate::uploads::{self, UploadParams};
 
@@ -118,7 +117,7 @@ impl MusicService {
                         generation::run_generate(&client, &db, job_params(&job)?, progress).await
                     }
                     JobKind::Lyrics => {
-                        generation::run_lyrics(&client, job_params(&job)?, progress).await
+                        generation::run_lyrics(&client, &db, job_params(&job)?, progress).await
                     }
                     JobKind::Edit => {
                         edits::run_edit(&client, &db, job_params(&job)?, progress).await
@@ -156,18 +155,13 @@ impl MusicService {
                 account["error"] = json!(format!("{e:#}"));
             }
             if signed_in {
-                let (credits, plan) = tokio::join!(
-                    self.client.get("/billing/credits"),
-                    self.client.get("/billing/subscription"),
-                );
-                account["credits"] = credits
-                    .ok()
-                    .and_then(|c| c.get("data").cloned())
-                    .unwrap_or(Value::Null);
-                account["plan"] = plan
-                    .ok()
-                    .and_then(|p| p.get("data").cloned())
-                    .unwrap_or(Value::Null);
+                match self.client.query("account", json!({})).await {
+                    Ok(res) => {
+                        account["credits"] = res.get("credits").cloned().unwrap_or(Value::Null);
+                        account["plan"] = res.get("plan").cloned().unwrap_or(Value::Null);
+                    }
+                    Err(e) => account["account_error"] = json!(format!("{e:#}")),
+                }
             }
         }
         Ok(json!({
@@ -211,15 +205,14 @@ impl MusicService {
 
     /// Queues a song generation job.
     ///
-    /// Each queue function that takes a download format checks it here, before the job can
-    /// spend credits.
+    /// The browser runtime checks the other values, such as the download format, in the first
+    /// step of the job, before it sends a request.
     pub(crate) async fn generate(&self, req: GenerateParams) -> Result<JobView> {
         anyhow::ensure!(
             !req.prompt.trim().is_empty()
                 || req.lyrics.as_deref().is_some_and(|l| !l.trim().is_empty()),
             "Give a sound prompt or lyrics"
         );
-        download::audio_format(req.format.as_deref())?;
         self.enqueue(JobKind::Generate, &req.prompt, &req).await
     }
 
@@ -231,14 +224,12 @@ impl MusicService {
 
     /// Queues an extend, replace, or cover job.
     pub(crate) async fn edit(&self, req: EditParams) -> Result<JobView> {
-        download::audio_format(req.format.as_deref())?;
         let text = format!("{} {}", req.action.name(), req.clip_id);
         self.enqueue(JobKind::Edit, &text, &req).await
     }
 
     /// Queues a stem separation job.
     pub(crate) async fn stems(&self, req: StemsParams) -> Result<JobView> {
-        download::audio_format(req.format.as_deref())?;
         let text = format!("stems {}", req.clip_id);
         self.enqueue(JobKind::Stems, &text, &req).await
     }
@@ -246,7 +237,6 @@ impl MusicService {
     /// Queues a chat message to the Producer.
     pub(crate) async fn chat(&self, req: ChatParams) -> Result<JobView> {
         anyhow::ensure!(!req.message.trim().is_empty(), "Give a message");
-        download::audio_format(req.format.as_deref())?;
         self.enqueue(JobKind::Chat, &req.message, &req).await
     }
 
@@ -281,7 +271,7 @@ impl MusicService {
         if let Some(conv) = job.conversation_id.as_deref() {
             stopped = match self
                 .client
-                .post(&format!("/conversations/{conv}/stop"), json!({}))
+                .query("sessions", json!({ "action": "stop", "id": conv }))
                 .await
             {
                 Ok(_) => json!(true),
@@ -327,57 +317,18 @@ impl MusicService {
         uploads::upload(&self.client, req).await
     }
 
-    /// Builds the download target of a music video record with ID `id`.
-    async fn music_video_target(&self, id: &str) -> Result<DownloadTarget> {
-        let res = self.client.get(&format!("/music-video/get/{id}")).await?;
-        let video = res.get("data").unwrap_or(&res);
-        let url = ["/video_url", "/url", "/final_video_url", "/output_url"]
-            .iter()
-            .find_map(|p| str_at(video, p))
-            .ok_or_else(|| anyhow::anyhow!("Music video {} has no video file yet", id))?;
-        Ok(download::video_target(
-            id,
-            url,
-            str_at(video, "/conversation_id"),
-            str_at(video, "/created_at"),
-        ))
-    }
-
     /// Downloads the audio, video, or cover art of a clip, or a music video, and indexes it.
     pub(crate) async fn download(&self, req: DownloadParams) -> Result<DownloadRecord> {
-        let kind = req.kind.as_deref().unwrap_or("audio");
-        let clip = fetch_clips(&self.client, std::slice::from_ref(&req.id))
-            .await?
-            .into_iter()
-            .next();
-        let target = match (kind, clip) {
-            ("audio", Some(clip)) => {
-                download::clip_audio_target(&clip, download::audio_format(req.format.as_deref())?)?
-            }
-            ("video", Some(clip)) if str_at(&clip, "/video_url").is_some() => {
-                let mut t = download::clip_audio_target(&clip, "mp3")?;
-                t.kind = "video".to_string();
-                t.media = MediaKind::Video;
-                t.source =
-                    DownloadSource::PublicUrl(str_at(&clip, "/video_url").unwrap_or_default());
-                t
-            }
-            ("video", _) => self.music_video_target(&req.id).await?,
-            ("image", Some(clip)) => {
-                let url = str_at(&clip, "/image_url")
-                    .ok_or_else(|| anyhow::anyhow!("Clip {} has no cover image", req.id))?;
-                let mut t = download::clip_audio_target(&clip, "mp3")?;
-                t.kind = "image".to_string();
-                t.media = MediaKind::Image;
-                t.source = DownloadSource::PublicUrl(url);
-                t
-            }
-            ("audio" | "image", None) => anyhow::bail!("No clip with ID {}", req.id),
-            (other, _) => anyhow::bail!(
-                "Unknown download kind '{}'. Use audio, video, or image.",
-                other
-            ),
-        };
+        let found = self
+            .client
+            .query("download", serde_json::to_value(&req)?)
+            .await?;
+        let item = found
+            .get("downloads")
+            .and_then(Value::as_array)
+            .and_then(|list| list.first())
+            .ok_or_else(|| anyhow::anyhow!("The browser runtime found no file for {}", req.id))?;
+        let target = download::item_target(item)?;
         download::download_target(&self.client, &self.db, target).await
     }
 

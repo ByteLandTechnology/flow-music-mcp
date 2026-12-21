@@ -1,12 +1,13 @@
 // Copyright 2026 ByteLand Technology Limited
 // SPDX-License-Identifier: MIT
 
-//! Offline check that `API_ROUTES` in `src/contract.rs` lists every internal API route that
-//! the code calls, and no other route.
+//! Offline check that `API_ROUTES` in `ts/contract.ts` lists every internal API route that
+//! the browser runtime calls, and no other route, and that `src/` calls no route.
 //!
 //! `flow-music-mcp doctor` probes each route in `API_ROUTES` on the live site. This check keeps
 //! that list equal to the routes in the code, so that the live probe covers each route that a
-//! tool can call.
+//! tool can call. The routes belong in the runtime, so that a new runtime package can follow a
+//! front-end change.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -16,7 +17,7 @@ use crate::lexer::{TokenKind, lex_rust};
 use crate::workspace::{WorkspaceFiles, rel_display};
 
 /// Path of the contract module, relative to the workspace root.
-const CONTRACT_FILE: &str = "src/contract.rs";
+const CONTRACT_FILE: &str = "ts/contract.ts";
 
 /// Name of the route list constant in the contract module.
 const ROUTES_CONST: &str = "API_ROUTES";
@@ -114,8 +115,9 @@ fn rust_routes(src: &str, file: &str, out: &mut Vec<RouteUse>) {
     }
 }
 
-/// Collects route literals from TypeScript source: double-quoted strings that start with `/`,
-/// and template literals that start with `${API_BASE}/`. Comments are skipped.
+/// Collects route literals from TypeScript source: double-quoted strings and template literals
+/// that start with `/`, and template literals that start with `${API_BASE}/`. Comments are
+/// skipped. In a template literal, each `${...}` part is an ID segment.
 fn ts_routes(src: &str, file: &str, out: &mut Vec<RouteUse>) {
     let chars: Vec<char> = src.chars().collect();
     let mut i = 0usize;
@@ -157,8 +159,11 @@ fn ts_routes(src: &str, file: &str, out: &mut Vec<RouteUse>) {
             }
             i = j + 1;
             let raw = if c == '`' {
-                text.strip_prefix(TS_API_BASE)
-                    .map(|rest| rest.replace("${", "{"))
+                Some(
+                    text.strip_prefix(TS_API_BASE)
+                        .unwrap_or(&text)
+                        .replace("${", "{"),
+                )
             } else if c == '"' {
                 Some(text)
             } else {
@@ -176,25 +181,23 @@ fn ts_routes(src: &str, file: &str, out: &mut Vec<RouteUse>) {
     }
 }
 
-/// Reads the string literals of `API_ROUTES` from the contract module source.
+/// Reads the double-quoted strings of `API_ROUTES` from the TypeScript contract module.
 fn contract_routes(src: &str) -> Option<Vec<String>> {
-    let tokens = lex_rust(src).tokens;
-    let start = tokens
-        .iter()
-        .position(|t| t.kind == TokenKind::Ident && t.text == ROUTES_CONST)?;
-    let mut routes = Vec::new();
-    for tok in tokens.iter().skip(start + 1) {
-        if tok.kind == TokenKind::Punct && tok.text == ";" {
-            return Some(routes);
-        }
-        if tok.kind == TokenKind::Literal {
-            routes.push(tok.text.clone());
-        }
-    }
-    None
+    let start = src.find(ROUTES_CONST)?;
+    let rest = &src[start..];
+    let end = rest.find("];")?;
+    Some(
+        rest[..end]
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_string)
+            .collect(),
+    )
 }
 
-/// Compares `API_ROUTES` with the routes that the Rust and TypeScript sources use.
+/// Compares `API_ROUTES` with the routes that the TypeScript sources use, and fails for each
+/// route in the Rust sources.
 pub(crate) fn check_api_routes(root: &Path, files: &WorkspaceFiles) -> Vec<String> {
     let mut errors = Vec::new();
     let contract_path = root.join(CONTRACT_FILE);
@@ -223,18 +226,28 @@ pub(crate) fn check_api_routes(root: &Path, files: &WorkspaceFiles) -> Vec<Strin
         }
     }
 
-    let mut used = Vec::new();
+    let mut in_rust = Vec::new();
     for path in &files.rust_files {
         let rel = rel_display(root, path);
-        if !rel.starts_with("src/") || rel == CONTRACT_FILE {
+        if !rel.starts_with("src/") {
             continue;
         }
         if let Ok(src) = fs::read_to_string(path) {
-            rust_routes(&src, &rel, &mut used);
+            rust_routes(&src, &rel, &mut in_rust);
         }
     }
+    for item in &in_rust {
+        errors.push(format!(
+            "{}: API route '{}' in Rust; put the route into the browser runtime in ts/",
+            item.place, item.route
+        ));
+    }
+    let mut used = Vec::new();
     for path in &files.ts_files {
         let rel = rel_display(root, path);
+        if rel == CONTRACT_FILE {
+            continue;
+        }
         if let Ok(src) = fs::read_to_string(path) {
             ts_routes(&src, &rel, &mut used);
         }

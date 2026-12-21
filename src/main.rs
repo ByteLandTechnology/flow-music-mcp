@@ -22,14 +22,13 @@ mod engine;
 mod generation;
 mod http;
 mod instance;
+mod jobs;
 mod library;
 mod mcp;
 mod media_files;
 mod platform;
-mod producer;
 mod queue;
 mod service;
-mod song_plan;
 mod uploads;
 
 use anyhow::Result;
