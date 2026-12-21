@@ -8,7 +8,7 @@
  * Version `MAJOR.MINOR.PATCH` of the browser runtime package. Each package release increases it.
  * release-please changes this value in its release pull request. Do not change it by hand.
  */
-export const COMPAT_VERSION = "1.0.0"; // x-release-please-version
+export const COMPAT_VERSION = "1.1.0"; // x-release-please-version
 
 /**
  * Interface version `MAJOR.MINOR` of `window.__flowMusicMcp` that this runtime implements.
